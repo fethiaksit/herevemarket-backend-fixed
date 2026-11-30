@@ -18,6 +18,14 @@ type Product struct {
 	Barcode     string             `bson:"barcode,omitempty" json:"barcode,omitempty"`
 	Brand       string             `bson:"brand,omitempty" json:"brand,omitempty"`
 	ImagePath   string             `bson:"imagePath,omitempty" json:"imagePath,omitempty"`
+	OriginalImagePath   string     `bson:"originalImagePath,omitempty" json:"originalImagePath,omitempty"`
+	AIImageCandidatePath string    `bson:"aiImageCandidatePath,omitempty" json:"aiImageCandidatePath,omitempty"`
+	AIImageDetailPath    string    `bson:"aiImageDetailPath,omitempty" json:"aiImageDetailPath,omitempty"`
+	AIImageStatus        string    `bson:"aiImageStatus,omitempty" json:"aiImageStatus,omitempty"`
+	AIImageMode          string    `bson:"aiImageMode,omitempty" json:"aiImageMode,omitempty"`
+	AIImagePrompt        string    `bson:"aiImagePrompt,omitempty" json:"aiImagePrompt,omitempty"`
+	AIImageCostUSD       float64   `bson:"aiImageCostUSD,omitempty" json:"aiImageCostUSD,omitempty"`
+	AIImageUpdatedAt     *time.Time `bson:"aiImageUpdatedAt,omitempty" json:"aiImageUpdatedAt,omitempty"`
 	Stock       int                `bson:"stock" json:"stock"`
 	InStock     bool               `bson:"-" json:"inStock"`
 	IsActive    bool               `bson:"isActive" json:"isActive"`

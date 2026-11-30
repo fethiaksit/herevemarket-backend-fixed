@@ -17,3 +17,7 @@ func AdminProductsPage(c *gin.Context) {
 func AdminOrdersPage(c *gin.Context) {
 	c.HTML(200, "orders.html", gin.H{})
 }
+
+func AdminImagesPage(c *gin.Context) {
+	c.HTML(200, "images.html", gin.H{})
+}

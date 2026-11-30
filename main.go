@@ -74,6 +74,7 @@ func SetupRouter(db *mongo.Database, env config.Config) *gin.Engine {
 	r.GET("/admin/categories", handlers.AdminCategoriesPage)
 	r.GET("/admin/products", handlers.AdminProductsPage)
 	r.GET("/admin/orders", handlers.AdminOrdersPage)
+	r.GET("/admin/images", handlers.AdminImagesPage)
 
 	authLimiter := middleware.NewIPRateLimiter(time.Minute, 20)
 	guestOrderLimiter := middleware.NewIPRateLimiter(time.Minute, 15)
@@ -147,6 +148,11 @@ func SetupRouter(db *mongo.Database, env config.Config) *gin.Engine {
 		admin.POST("/products", handlers.CreateProduct(db))
 		admin.PUT("/products/:id", handlers.UpdateProduct(db))
 		admin.DELETE("/products/:id", handlers.DeleteProduct(db))
+
+		admin.GET("/images/audit", handlers.AdminAuditProductImages(db))
+		admin.POST("/products/:id/ai-image/generate", handlers.AdminGenerateProductAIImage(db))
+		admin.POST("/products/:id/ai-image/approve", handlers.AdminApproveProductAIImage(db))
+		admin.POST("/products/:id/ai-image/revert", handlers.AdminRevertProductImage(db))
 
 		admin.GET("/categories", handlers.GetAllCategories(db))
 		admin.POST("/categories", handlers.CreateCategory(db))
