@@ -18,12 +18,21 @@ type OrderItem struct {
 
 // OrderCustomer captures customer contact and delivery address details for an order.
 type OrderCustomer struct {
-	Title    string `bson:"title" json:"title"`
-	Detail   string `bson:"detail" json:"detail"`
-	Note     string `bson:"note,omitempty" json:"note,omitempty"`
-	FullName string `bson:"fullName,omitempty" json:"fullName,omitempty"`
-	Phone    string `bson:"phone,omitempty" json:"phone,omitempty"`
-	Email    string `bson:"email,omitempty" json:"email,omitempty"`
+	Title        string   `bson:"title" json:"title"`
+	Detail       string   `bson:"detail" json:"detail"`
+	Note         string   `bson:"note,omitempty" json:"note,omitempty"`
+	FullName     string   `bson:"fullName,omitempty" json:"fullName,omitempty"`
+	Phone        string   `bson:"phone,omitempty" json:"phone,omitempty"`
+	Email        string   `bson:"email,omitempty" json:"email,omitempty"`
+	City         string   `bson:"city,omitempty" json:"city,omitempty"`
+	District     string   `bson:"district,omitempty" json:"district,omitempty"`
+	Neighborhood string   `bson:"neighborhood,omitempty" json:"neighborhood,omitempty"`
+	Street       string   `bson:"street,omitempty" json:"street,omitempty"`
+	BuildingNo   string   `bson:"buildingNo,omitempty" json:"buildingNo,omitempty"`
+	Floor        string   `bson:"floor,omitempty" json:"floor,omitempty"`
+	ApartmentNo  string   `bson:"apartmentNo,omitempty" json:"apartmentNo,omitempty"`
+	Latitude     *float64 `bson:"latitude,omitempty" json:"latitude,omitempty"`
+	Longitude    *float64 `bson:"longitude,omitempty" json:"longitude,omitempty"`
 }
 
 // Order defines the persisted order document (compatible with legacy BSON and extended security fields).

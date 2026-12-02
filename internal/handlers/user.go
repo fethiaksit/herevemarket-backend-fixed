@@ -17,10 +17,21 @@ import (
 )
 
 type addressRequest struct {
-	Title     string `json:"title" binding:"required"`
-	Detail    string `json:"detail" binding:"required"`
-	Note      string `json:"note"`
-	IsDefault bool   `json:"isDefault"`
+	Title              string   `json:"title" binding:"required"`
+	Detail             string   `json:"detail"`
+	AddressLine        string   `json:"addressLine"`
+	Note               string   `json:"note"`
+	AddressDescription string   `json:"addressDescription"`
+	IsDefault          bool     `json:"isDefault"`
+	City               string   `json:"city"`
+	District           string   `json:"district"`
+	Neighborhood       string   `json:"neighborhood"`
+	Street             string   `json:"street"`
+	BuildingNo         string   `json:"buildingNo"`
+	Floor              string   `json:"floor"`
+	ApartmentNo        string   `json:"apartmentNo"`
+	Latitude           *float64 `json:"latitude"`
+	Longitude          *float64 `json:"longitude"`
 }
 
 type favoriteRequest struct {
@@ -220,9 +231,20 @@ func CreateUserAddress(db *mongo.Database) gin.HandlerFunc {
 		}
 
 		title := strings.TrimSpace(req.Title)
-		detail := strings.TrimSpace(req.Detail)
+		detail := firstNonEmpty(req.Detail, req.AddressLine)
+		note := firstNonEmpty(req.Note, req.AddressDescription)
 		if title == "" || detail == "" {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "VALIDATION_ERROR", "message": "Adres başlığı ve detayı zorunludur."})
+			return
+		}
+
+		if coordErr, ok := ValidateCoordinates(req.Latitude, req.Longitude); !ok {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "VALIDATION_ERROR", "message": coordErr})
+			return
+		}
+
+		if zoneErr, ok := ValidateDeliveryZone(req.City, req.District, LoadDeliveryZonePolicyFromEnv()); !ok {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "DELIVERY_ZONE_UNSUPPORTED", "message": zoneErr})
 			return
 		}
 
@@ -258,11 +280,20 @@ func CreateUserAddress(db *mongo.Database) gin.HandlerFunc {
 		}
 
 		address := models.Address{
-			ID:        addressID,
-			Title:     title,
-			Detail:    detail,
-			Note:      strings.TrimSpace(req.Note),
-			IsDefault: isDefault,
+			ID:           addressID,
+			Title:        title,
+			Detail:       detail,
+			Note:         note,
+			IsDefault:    isDefault,
+			City:         strings.TrimSpace(req.City),
+			District:     strings.TrimSpace(req.District),
+			Neighborhood: strings.TrimSpace(req.Neighborhood),
+			Street:       strings.TrimSpace(req.Street),
+			BuildingNo:   strings.TrimSpace(req.BuildingNo),
+			Floor:        strings.TrimSpace(req.Floor),
+			ApartmentNo:  strings.TrimSpace(req.ApartmentNo),
+			Latitude:     req.Latitude,
+			Longitude:    req.Longitude,
 		}
 
 		addresses = append(addresses, address)
@@ -280,12 +311,21 @@ func CreateUserAddress(db *mongo.Database) gin.HandlerFunc {
 
 		// Return both top-level Address fields (for mobile addresses.ts) and nested `address` (for legacy clients)
 		c.JSON(http.StatusCreated, gin.H{
-			"id":        address.ID,
-			"title":     address.Title,
-			"detail":    address.Detail,
-			"note":      address.Note,
-			"isDefault": address.IsDefault,
-			"address":   address,
+			"id":           address.ID,
+			"title":        address.Title,
+			"detail":       address.Detail,
+			"note":         address.Note,
+			"isDefault":    address.IsDefault,
+			"city":         address.City,
+			"district":     address.District,
+			"neighborhood": address.Neighborhood,
+			"street":       address.Street,
+			"buildingNo":   address.BuildingNo,
+			"floor":        address.Floor,
+			"apartmentNo":  address.ApartmentNo,
+			"latitude":     address.Latitude,
+			"longitude":    address.Longitude,
+			"address":      address,
 		})
 	}
 }
@@ -357,16 +397,41 @@ func UpdateUserAddress(db *mongo.Database) gin.HandlerFunc {
 			return
 		}
 
+		title := strings.TrimSpace(req.Title)
+		detail := firstNonEmpty(req.Detail, req.AddressLine)
+		note := firstNonEmpty(req.Note, req.AddressDescription)
+		if title == "" || detail == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "VALIDATION_ERROR", "message": "Adres başlığı ve detayı zorunludur."})
+			return
+		}
+		if coordErr, ok := ValidateCoordinates(req.Latitude, req.Longitude); !ok {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "VALIDATION_ERROR", "message": coordErr})
+			return
+		}
+		if zoneErr, ok := ValidateDeliveryZone(req.City, req.District, LoadDeliveryZonePolicyFromEnv()); !ok {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "DELIVERY_ZONE_UNSUPPORTED", "message": zoneErr})
+			return
+		}
+
 		if req.IsDefault {
 			for i := range account.Addresses {
 				account.Addresses[i].IsDefault = false
 			}
 		}
 
-		account.Addresses[index].Title = strings.TrimSpace(req.Title)
-		account.Addresses[index].Detail = strings.TrimSpace(req.Detail)
-		account.Addresses[index].Note = strings.TrimSpace(req.Note)
+		account.Addresses[index].Title = title
+		account.Addresses[index].Detail = detail
+		account.Addresses[index].Note = note
 		account.Addresses[index].IsDefault = req.IsDefault
+		account.Addresses[index].City = strings.TrimSpace(req.City)
+		account.Addresses[index].District = strings.TrimSpace(req.District)
+		account.Addresses[index].Neighborhood = strings.TrimSpace(req.Neighborhood)
+		account.Addresses[index].Street = strings.TrimSpace(req.Street)
+		account.Addresses[index].BuildingNo = strings.TrimSpace(req.BuildingNo)
+		account.Addresses[index].Floor = strings.TrimSpace(req.Floor)
+		account.Addresses[index].ApartmentNo = strings.TrimSpace(req.ApartmentNo)
+		account.Addresses[index].Latitude = req.Latitude
+		account.Addresses[index].Longitude = req.Longitude
 
 		_, err = db.Collection(account.Collection).UpdateByID(ctx, userID, bson.M{
 			"$set": bson.M{
@@ -381,12 +446,21 @@ func UpdateUserAddress(db *mongo.Database) gin.HandlerFunc {
 
 		updated := account.Addresses[index]
 		c.JSON(http.StatusOK, gin.H{
-			"id":        updated.ID,
-			"title":     updated.Title,
-			"detail":    updated.Detail,
-			"note":      updated.Note,
-			"isDefault": updated.IsDefault,
-			"address":   updated,
+			"id":           updated.ID,
+			"title":        updated.Title,
+			"detail":       updated.Detail,
+			"note":         updated.Note,
+			"isDefault":    updated.IsDefault,
+			"city":         updated.City,
+			"district":     updated.District,
+			"neighborhood": updated.Neighborhood,
+			"street":       updated.Street,
+			"buildingNo":   updated.BuildingNo,
+			"floor":        updated.Floor,
+			"apartmentNo":  updated.ApartmentNo,
+			"latitude":     updated.Latitude,
+			"longitude":    updated.Longitude,
+			"address":      updated,
 		})
 	}
 }
