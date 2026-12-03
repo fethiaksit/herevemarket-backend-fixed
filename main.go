@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -19,6 +20,20 @@ import (
 
 func SetupRouter(db *mongo.Database, env config.Config) *gin.Engine {
 	r := gin.Default()
+
+	// FAZ 03.0 Security: Restrict trusted proxies so X-Forwarded-For cannot spoof IP rate limits
+	trustedProxies := []string{"127.0.0.1", "::1"}
+	if rawProxies := strings.TrimSpace(os.Getenv("TRUSTED_PROXIES")); rawProxies != "" {
+		trustedProxies = nil
+		for _, p := range strings.Split(rawProxies, ",") {
+			if trimmed := strings.TrimSpace(p); trimmed != "" {
+				trustedProxies = append(trustedProxies, trimmed)
+			}
+		}
+	}
+	if err := r.SetTrustedProxies(trustedProxies); err != nil {
+		log.Printf("trusted proxies config warning: %v", err)
+	}
 	r.Use(func(c *gin.Context) {
 		origin := c.GetHeader("Origin")
 		if origin == "https://api.herevemarket.com" ||
@@ -77,6 +92,8 @@ func SetupRouter(db *mongo.Database, env config.Config) *gin.Engine {
 	r.GET("/admin/products", handlers.AdminProductsPage)
 	r.GET("/admin/orders", handlers.AdminOrdersPage)
 	r.GET("/admin/images", handlers.AdminImagesPage)
+	r.GET("/admin/couriers", handlers.AdminCouriersPage)
+	r.GET("/admin/deliveries", handlers.AdminDeliveriesPage)
 
 	authLimiter := middleware.NewIPRateLimiter(time.Minute, 20)
 	guestOrderLimiter := middleware.NewIPRateLimiter(time.Minute, 15)
@@ -122,11 +139,13 @@ func SetupRouter(db *mongo.Database, env config.Config) *gin.Engine {
 	r.POST("/public/orders", guestOrderLimiter.Middleware(), handlers.CreateOrder(db, env.JWTSecret))
 	r.POST("/orders/guest", guestOrderLimiter.Middleware(), handlers.CreateOrder(db, env.JWTSecret))
 	r.POST("/orders/:id/cancel", middleware.UserAuth(env.JWTSecret), handlers.CancelOrderHandler(db))
+	r.GET("/orders/:id/tracking", handlers.GetOrderTracking(db, env.JWTSecret))
 
 	user := r.Group("/user")
 	user.Use(middleware.UserAuth(env.JWTSecret))
 	{
 		user.GET("/orders", handlers.GetMyOrders(db))
+		user.GET("/orders/:id/tracking", handlers.GetOrderTracking(db, env.JWTSecret))
 		user.POST("/orders/:id/cancel", handlers.CancelOrderHandler(db))
 
 		user.GET("/addresses", handlers.GetUserAddresses(db))
@@ -164,10 +183,48 @@ func SetupRouter(db *mongo.Database, env config.Config) *gin.Engine {
 
 		admin.GET("/orders", handlers.AdminGetOrders(db))
 		admin.GET("/orders/:id", handlers.AdminGetOrderByID(db))
+		admin.GET("/orders/:id/status-history", handlers.AdminGetOrderStatusHistory(db))
 		admin.PUT("/orders/:id/status", handlers.AdminUpdateOrderStatus(db))
 		admin.POST("/orders/:id/cancel", handlers.CancelOrderHandler(db))
-
+		admin.POST("/orders/:id/assign-courier", handlers.AdminAssignCourier(db))
+		admin.POST("/orders/:id/reassign-courier", handlers.AdminReassignCourier(db))
+		admin.POST("/orders/:id/delivery-code/override", handlers.AdminOverrideDeliveryCode(db))
+		admin.POST("/orders/:id/return-restock", handlers.AdminReturnFailedOrderRestock(db))
 		admin.DELETE("/orders/:id", handlers.DeleteOrder(db))
+
+		admin.GET("/couriers", handlers.AdminListCouriers(db))
+		admin.POST("/couriers", handlers.AdminCreateCourier(db))
+		admin.GET("/couriers/:id", handlers.AdminGetCourierByID(db))
+		admin.PUT("/couriers/:id", handlers.AdminUpdateCourier(db))
+		admin.PATCH("/couriers/:id/status", handlers.AdminUpdateCourierStatus(db))
+		admin.GET("/couriers/:id/orders", handlers.AdminGetCourierOrders(db))
+		admin.GET("/deliveries", handlers.AdminListActiveDeliveries(db))
+	}
+
+	// Courier Auth & Protected Delivery API Group (FAZ 03.2 / 03.3)
+	courierLocationLimiter := middleware.NewIPRateLimiter(time.Minute, 120)
+	courierCodeLimiter := middleware.NewIPRateLimiter(time.Minute, 15)
+
+	r.POST("/courier/auth/login", authLimiter.Middleware(), handlers.CourierLogin(db, env.JWTSecret, env.AccessTokenTTL, env.RefreshTokenTTL))
+	r.POST("/courier/auth/refresh", authLimiter.Middleware(), handlers.CourierRefresh(db, env.JWTSecret, env.AccessTokenTTL, env.RefreshTokenTTL))
+	r.POST("/courier/auth/logout", handlers.CourierLogout(db))
+
+	courier := r.Group("/courier")
+	courier.Use(middleware.CourierAuth(db, env.JWTSecret))
+	{
+		courier.GET("/me", handlers.CourierGetMe(db))
+		courier.PATCH("/availability", handlers.CourierUpdateAvailability(db))
+		courier.GET("/dashboard", handlers.CourierDashboard(db))
+		courier.GET("/orders", handlers.CourierGetOrders(db))
+		courier.GET("/orders/:id", handlers.CourierGetOrderByID(db))
+		courier.POST("/orders/:id/accept", handlers.CourierAcceptOrder(db))
+		courier.POST("/orders/:id/start", handlers.CourierStartDelivery(db))
+		courier.POST("/orders/:id/complete", courierCodeLimiter.Middleware(), handlers.CourierCompleteOrder(db))
+		courier.POST("/orders/:id/fail", handlers.CourierFailDelivery(db))
+		courier.POST("/location", courierLocationLimiter.Middleware(), handlers.CourierUpdateLocation(db))
+		courier.POST("/push-token", handlers.CourierRegisterPushToken(db))
+		courier.DELETE("/push-token", handlers.CourierRemovePushToken(db))
+		courier.GET("/history", handlers.CourierGetHistory(db))
 	}
 
 	return r
@@ -199,6 +256,9 @@ func main() {
 	}
 	if err := database.EnsureIdempotencyIndexes(db); err != nil {
 		log.Printf("idempotency index warning: %v", err)
+	}
+	if err := database.EnsureCourierIndexes(db); err != nil {
+		log.Printf("courier index warning: %v", err)
 	}
 
 	r := SetupRouter(db, config.AppEnv)

@@ -53,6 +53,10 @@ func UserAuth(secret string) gin.HandlerFunc {
 		if role == "" {
 			role = "customer"
 		}
+		if role == "courier" {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "forbidden", "message": "Kurye hesapları müşteri uç noktalarına erişemez."})
+			return
+		}
 
 		c.Set("userId", userID)
 		c.Set("userRole", role)

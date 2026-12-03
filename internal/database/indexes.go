@@ -174,3 +174,73 @@ func EnsureIdempotencyIndexes(db *mongo.Database) error {
 	}
 	return nil
 }
+
+func EnsureCourierIndexes(db *mongo.Database) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	courierModels := []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "email", Value: 1}},
+			Options: options.Index().SetName("courier_email_unique").SetUnique(true),
+		},
+		{
+			Keys:    bson.D{{Key: "phone", Value: 1}},
+			Options: options.Index().SetName("courier_phone_index"),
+		},
+		{
+			Keys:    bson.D{{Key: "isActive", Value: 1}, {Key: "isOnline", Value: 1}, {Key: "isAvailable", Value: 1}},
+			Options: options.Index().SetName("courier_availability_index"),
+		},
+	}
+	for _, m := range courierModels {
+		if _, err := db.Collection("couriers").Indexes().CreateOne(ctx, m); err != nil {
+			log.Println("EnsureCourierIndexes warning:", err)
+			return err
+		}
+	}
+
+	// Order courier assignment lookup index
+	_, _ = db.Collection("orders").Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "courierId", Value: 1}, {Key: "status", Value: 1}, {Key: "createdAt", Value: -1}},
+		Options: options.Index().SetName("order_courier_status_index"),
+	})
+
+	// Short-lived courier location history TTL index (automatically purges old pings)
+	locModels := []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "courierId", Value: 1}, {Key: "recordedAt", Value: -1}},
+			Options: options.Index().SetName("courier_loc_recordedAt_index"),
+		},
+		{
+			Keys:    bson.D{{Key: "expiresAt", Value: 1}},
+			Options: options.Index().SetName("courier_loc_expiresAt_ttl").SetExpireAfterSeconds(0),
+		},
+	}
+	for _, m := range locModels {
+		if _, err := db.Collection("courier_locations").Indexes().CreateOne(ctx, m); err != nil {
+			log.Println("EnsureCourierIndexes location warning:", err)
+			return err
+		}
+	}
+
+	// Notification deduplication TTL index
+	notifModels := []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "eventKey", Value: 1}},
+			Options: options.Index().SetName("notif_eventKey_unique").SetUnique(true),
+		},
+		{
+			Keys:    bson.D{{Key: "expiresAt", Value: 1}},
+			Options: options.Index().SetName("notif_expiresAt_ttl").SetExpireAfterSeconds(0),
+		},
+	}
+	for _, m := range notifModels {
+		if _, err := db.Collection("notification_events").Indexes().CreateOne(ctx, m); err != nil {
+			log.Println("EnsureCourierIndexes notif warning:", err)
+			return err
+		}
+	}
+
+	return nil
+}
