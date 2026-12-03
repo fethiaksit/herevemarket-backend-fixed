@@ -74,6 +74,10 @@ type Order struct {
 	Subtotal               float64                   `bson:"subtotal,omitempty" json:"subtotal"`
 	Discount               float64                   `bson:"discount,omitempty" json:"discount"`
 	CampaignDiscount       float64                   `bson:"campaignDiscount,omitempty" json:"campaignDiscount,omitempty"`
+	CouponID               *primitive.ObjectID       `bson:"couponId,omitempty" json:"couponId,omitempty"`
+	CouponCode             string                    `bson:"couponCode,omitempty" json:"couponCode,omitempty"`
+	CouponDiscount         float64                   `bson:"couponDiscount,omitempty" json:"couponDiscount,omitempty"`
+	CouponRefunded         bool                      `bson:"couponRefunded,omitempty" json:"couponRefunded,omitempty"`
 	DeliveryFee            float64                   `bson:"deliveryFee,omitempty" json:"deliveryFee,omitempty"`
 	FreeDelivery           bool                      `bson:"freeDelivery,omitempty" json:"freeDelivery,omitempty"`
 	AppliedCampaigns       []AppliedCampaignRecord   `bson:"appliedCampaigns,omitempty" json:"appliedCampaigns,omitempty"`

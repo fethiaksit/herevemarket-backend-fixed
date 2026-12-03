@@ -275,5 +275,27 @@ func EnsureMarketingIndexes(db *mongo.Database) error {
 		Keys:    bson.D{{Key: "userId", Value: 1}, {Key: "createdAt", Value: -1}},
 		Options: options.Index().SetName("customer_notif_user_created_index"),
 	})
+
+	if _, err := db.Collection("coupons").Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "code", Value: 1}},
+		Options: options.Index().SetName("coupon_code_unique").SetUnique(true),
+	}); err != nil {
+		log.Println("EnsureMarketingIndexes coupon warning:", err)
+		return err
+	}
+	_, _ = db.Collection("coupon_redemptions").Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "orderId", Value: 1}},
+		Options: options.Index().SetName("coupon_redemption_order_unique").SetUnique(true),
+	})
+	_, _ = db.Collection("coupon_redemptions").Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{{Key: "slotKey", Value: 1}},
+		Options: options.Index().
+			SetName("coupon_redemption_active_slot_unique").
+			SetUnique(true).
+			SetPartialFilterExpression(bson.M{
+				"slotKey": bson.M{"$type": "string"},
+				"status":  "redeemed",
+			}),
+	})
 	return nil
 }

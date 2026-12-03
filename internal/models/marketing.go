@@ -140,3 +140,41 @@ type CustomerInboxNotification struct {
 	IsRead         bool                `bson:"isRead" json:"isRead"`
 	CreatedAt      time.Time           `bson:"createdAt" json:"createdAt"`
 }
+
+// Coupon defines a promotional discount code enforced atomically in MongoDB transactions.
+type Coupon struct {
+	ID                primitive.ObjectID `bson:"_id,omitempty" json:"id"`
+	Code              string             `bson:"code" json:"code"`
+	Title             string             `bson:"title" json:"title"`
+	Description       string             `bson:"description,omitempty" json:"description,omitempty"`
+	DiscountType      string             `bson:"discountType" json:"discountType"` // "percentage" | "fixed_amount"
+	DiscountValue     float64            `bson:"discountValue" json:"discountValue"`
+	MinCartAmount     float64            `bson:"minCartAmount,omitempty" json:"minCartAmount,omitempty"`
+	MaxDiscountAmount float64            `bson:"maxDiscountAmount,omitempty" json:"maxDiscountAmount,omitempty"`
+	TotalUsageLimit   int                `bson:"totalUsageLimit,omitempty" json:"totalUsageLimit"` // 0 = unlimited
+	UsedCount         int                `bson:"usedCount" json:"usedCount"`
+	PerUserLimit      int                `bson:"perUserLimit,omitempty" json:"perUserLimit"` // 0 = unlimited
+	FirstOrderOnly    bool               `bson:"firstOrderOnly" json:"firstOrderOnly"`
+	ProductIDs        []string           `bson:"productIds,omitempty" json:"productIds,omitempty"`
+	CategoryIDs       []string           `bson:"categoryIds,omitempty" json:"categoryIds,omitempty"`
+	StartsAt          *time.Time         `bson:"startsAt,omitempty" json:"startsAt,omitempty"`
+	EndsAt            *time.Time         `bson:"endsAt,omitempty" json:"endsAt,omitempty"`
+	IsActive          bool               `bson:"isActive" json:"isActive"`
+	CreatedAt         time.Time          `bson:"createdAt" json:"createdAt"`
+	UpdatedAt         time.Time          `bson:"updatedAt" json:"updatedAt"`
+}
+
+// CouponRedemption tracks each order's coupon consumption and supports atomic refund on order cancellation.
+type CouponRedemption struct {
+	ID             primitive.ObjectID  `bson:"_id,omitempty" json:"id"`
+	CouponID       primitive.ObjectID  `bson:"couponId" json:"couponId"`
+	CouponCode     string              `bson:"couponCode" json:"couponCode"`
+	OrderID        primitive.ObjectID  `bson:"orderId" json:"orderId"`
+	UserID         *primitive.ObjectID `bson:"userId,omitempty" json:"userId,omitempty"`
+	UserScope      string              `bson:"userScope" json:"userScope"`
+	SlotKey        string              `bson:"slotKey,omitempty" json:"-"`
+	DiscountAmount float64             `bson:"discountAmount" json:"discountAmount"`
+	Status         string              `bson:"status" json:"status"` // "redeemed" | "refunded"
+	RedeemedAt     time.Time           `bson:"redeemedAt" json:"redeemedAt"`
+	RefundedAt     *time.Time          `bson:"refundedAt,omitempty" json:"refundedAt,omitempty"`
+}

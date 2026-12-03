@@ -97,6 +97,7 @@ func SetupRouter(db *mongo.Database, env config.Config) *gin.Engine {
 	r.GET("/admin/sliders", handlers.AdminSlidersPage)
 	r.GET("/admin/campaigns", handlers.AdminCampaignsPage)
 	r.GET("/admin/notifications", handlers.AdminNotificationsPage)
+	r.GET("/admin/coupons", handlers.AdminCouponsPage)
 
 	authLimiter := middleware.NewIPRateLimiter(time.Minute, 20)
 	guestOrderLimiter := middleware.NewIPRateLimiter(time.Minute, 15)
@@ -134,6 +135,7 @@ func SetupRouter(db *mongo.Database, env config.Config) *gin.Engine {
 	r.GET("/sliders", handlers.GetPublicSliders(db))
 	r.GET("/campaigns", handlers.GetPublicCampaigns(db))
 	r.POST("/pricing/preview", handlers.PreviewCartPricing(db, env.JWTSecret))
+	r.POST("/coupons/validate", handlers.ValidatePublicCoupon(db, env.JWTSecret))
 
 	// Order endpoints:
 	// - GET /orders is protected by UserAuth and returns only the authenticated user's own orders (never public)
@@ -229,6 +231,12 @@ func SetupRouter(db *mongo.Database, env config.Config) *gin.Engine {
 		admin.GET("/notifications", handlers.AdminListNotifications(db))
 		admin.POST("/notifications", handlers.AdminCreateNotification(db))
 		admin.DELETE("/notifications/:id", handlers.AdminDeleteNotification(db))
+
+		admin.GET("/coupons", handlers.AdminListCoupons(db))
+		admin.POST("/coupons", handlers.AdminCreateCoupon(db))
+		admin.PUT("/coupons/:id", handlers.AdminUpdateCoupon(db))
+		admin.PATCH("/coupons/:id/status", handlers.AdminToggleCouponStatus(db))
+		admin.DELETE("/coupons/:id", handlers.AdminDeleteCoupon(db))
 	}
 
 	// Courier Auth & Protected Delivery API Group (FAZ 03.2 / 03.3)

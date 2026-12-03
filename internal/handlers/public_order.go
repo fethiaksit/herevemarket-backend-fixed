@@ -101,6 +101,7 @@ type createOrderRequest struct {
 	Address        *createOrderCustomerRequest      `json:"address"`
 	PaymentMethod  *createOrderPaymentMethodRequest `json:"paymentMethod"`
 	IdempotencyKey string                           `json:"idempotencyKey"`
+	CouponCode     string                           `json:"couponCode"`
 }
 
 var forbiddenCardFields = []string{
@@ -230,7 +231,7 @@ func CreateOrder(db *mongo.Database, jwtSecret string) gin.HandlerFunc {
 		}
 
 		idempotencyScope := buildIdempotencyScope(userID, req.Customer)
-		requestHash := computeOrderRequestHash(idempotencyScope, aggregatedItems, req.PaymentMethod.ID, req.Customer)
+		requestHash := computeOrderRequestHash(idempotencyScope, aggregatedItems, req.PaymentMethod.ID, req.Customer, req.CouponCode)
 
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
@@ -374,6 +375,34 @@ func CreateOrder(db *mongo.Database, jwtSecret string) gin.HandlerFunc {
 
 			newOrderID := primitive.NewObjectID()
 
+			var appliedCouponID *primitive.ObjectID
+			var appliedCouponCode string
+			var couponDiscountKurus int64
+			if strings.TrimSpace(req.CouponCode) != "" {
+				cDisc, redeemedCoupon, cErr := redeemCouponInTransaction(
+					sessCtx,
+					db,
+					req.CouponCode,
+					newOrderID,
+					userID,
+					req.Customer.Phone,
+					pricing,
+					now,
+				)
+				if cErr != nil {
+					return nil, cErr
+				}
+				couponDiscountKurus = cDisc
+				cid := redeemedCoupon.ID
+				appliedCouponID = &cid
+				appliedCouponCode = redeemedCoupon.Code
+				discountKurus += couponDiscountKurus
+				totalKurus -= couponDiscountKurus
+				if totalKurus < 0 {
+					totalKurus = 0
+				}
+			}
+
 			// Generate single-use 6-digit delivery verification code (encrypted at rest, never logged)
 			deliveryCodeObj, dcErr := GenerateDeliveryCode(newOrderID.Hex(), jwtSecret, now)
 			if dcErr != nil {
@@ -407,6 +436,9 @@ func CreateOrder(db *mongo.Database, jwtSecret string) gin.HandlerFunc {
 				Subtotal:               fromKurus(subtotalKurus),
 				Discount:               fromKurus(discountKurus),
 				CampaignDiscount:       fromKurus(campaignDiscountKurus),
+				CouponID:               appliedCouponID,
+				CouponCode:             appliedCouponCode,
+				CouponDiscount:         fromKurus(couponDiscountKurus),
 				DeliveryFee:            fromKurus(pricing.DeliveryFeeKurus),
 				FreeDelivery:           pricing.FreeDelivery,
 				AppliedCampaigns:       pricing.AppliedCampaigns,
@@ -504,6 +536,11 @@ func CreateOrder(db *mongo.Database, jwtSecret string) gin.HandlerFunc {
 				respondOrderErrorWithCode(c, http.StatusBadRequest, "VALIDATION_ERROR", valErr.Message)
 				return
 			}
+			var cupLimErr couponLimitError
+			if errors.As(err, &cupLimErr) {
+				respondOrderErrorWithCode(c, http.StatusConflict, cupLimErr.Code, cupLimErr.Message)
+				return
+			}
 			if isDatabaseUnavailableError(err) {
 				respondOrderErrorWithCode(c, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "database unavailable")
 				return
@@ -540,6 +577,8 @@ func buildCreateOrderResponse(order models.Order, idempotentReplay bool) gin.H {
 			"subtotal":         order.Subtotal,
 			"discount":         order.Discount,
 			"campaignDiscount": order.CampaignDiscount,
+			"couponCode":       order.CouponCode,
+			"couponDiscount":   order.CouponDiscount,
 			"deliveryFee":      order.DeliveryFee,
 			"freeDelivery":     order.FreeDelivery,
 			"appliedCampaigns": order.AppliedCampaigns,
@@ -742,6 +781,7 @@ func computeOrderRequestHash(
 	items []createOrderItemRequest,
 	paymentMethodID string,
 	customer *createOrderCustomerRequest,
+	couponCode string,
 ) string {
 	type canonicalItem struct {
 		ProductID string `json:"productId"`
@@ -769,6 +809,7 @@ func computeOrderRequestHash(
 	payload := struct {
 		Scope         string          `json:"scope"`
 		PaymentMethod string          `json:"paymentMethod"`
+		CouponCode    string          `json:"couponCode,omitempty"`
 		Title         string          `json:"title"`
 		Detail        string          `json:"detail"`
 		Note          string          `json:"note"`
@@ -777,6 +818,7 @@ func computeOrderRequestHash(
 	}{
 		Scope:         scope,
 		PaymentMethod: strings.TrimSpace(paymentMethodID),
+		CouponCode:    normalizeCouponCode(couponCode),
 		Title:         title,
 		Detail:        detail,
 		Note:          note,

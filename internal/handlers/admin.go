@@ -62,3 +62,7 @@ func AdminCampaignsPage(c *gin.Context) {
 func AdminNotificationsPage(c *gin.Context) {
 	c.HTML(200, "notifications.html", adminPageData("Bildirim Merkezi", "Pazarlama / Bildirim ve İzin Yönetimi"))
 }
+
+func AdminCouponsPage(c *gin.Context) {
+	c.HTML(200, "coupons.html", adminPageData("İndirim Kuponları", "Pazarlama / Kupon ve Kota Yönetimi"))
+}

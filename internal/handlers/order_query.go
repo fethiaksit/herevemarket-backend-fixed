@@ -212,6 +212,15 @@ func CancelOrderTransactional(
 			}
 		}
 
+		// Explicit business rule: When a non-delivered order is cancelled, refund its redeemed coupon quota
+		// and release the user's slot atomically inside the same transaction.
+		if err := refundCouponOnCancel(sessCtx, db, claimed, now); err != nil {
+			return nil, err
+		}
+		if claimed.CouponID != nil && !claimed.CouponID.IsZero() {
+			claimed.CouponRefunded = true
+		}
+
 		finalOrder = claimed
 		stockRestoredNow = true
 		return nil, nil

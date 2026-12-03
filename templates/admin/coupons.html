@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Her Eve Market Admin — İndirim Kuponları</title>
+  <link rel="icon" type="image/png" href="/public/admin/assets/favicon.png" />
+  <link rel="stylesheet" href="/public/admin/admin.css" />
+</head>
+<body>
+  <div class="hm-app-shell">
+    {{ template "hm_sidebar" . }}
+    <div class="hm-main-wrapper">
+      {{ template "hm_topbar" . }}
+
+      <main class="hm-content">
+        <div class="hm-page-header">
+          <div class="hm-page-header-info">
+            <h2>İndirim Kuponları</h2>
+            <p>Atomik kullanım sınırlarına, kullanıcı kotalarına ve ilk sipariş koşullarına sahip indirim kuponları</p>
+          </div>
+          <div class="hm-page-actions">
+            <span id="couponsUpdatedAt" class="muted">Yükleniyor...</span>
+            <button type="button" id="refreshCouponsBtn" class="small ghost">Yenile</button>
+          </div>
+        </div>
+
+        <div class="hm-kpi-grid">
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Toplam Kupon</span></div>
+            <div class="hm-kpi-value" id="kpiCouponTotal">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Aktif Kupon</span></div>
+            <div class="hm-kpi-value" id="kpiCouponActive" style="color:var(--hm-primary);">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Toplam Kullanım</span></div>
+            <div class="hm-kpi-value" id="kpiCouponUsed">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">İlk Sipariş Kuponu</span></div>
+            <div class="hm-kpi-value" id="kpiCouponFirstOrder" style="color:var(--hm-info);">-</div>
+          </div>
+        </div>
+
+        <section>
+          <h3 style="margin:0 0 12px;font-size:16px;">Kupon Listesi</h3>
+          <div class="hm-table-container">
+            <table class="hm-table">
+              <thead>
+                <tr>
+                  <th>Kupon Kodu</th>
+                  <th>İndirim</th>
+                  <th>Koşullar</th>
+                  <th>Kullanım / Kota</th>
+                  <th>Geçerlilik Tarihi</th>
+                  <th>Durum</th>
+                  <th>İşlemler</th>
+                </tr>
+              </thead>
+              <tbody id="couponsTableBody">
+                <tr><td colspan="7" class="muted">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section style="margin-top:20px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+            <h3 id="couponFormTitle" style="margin:0;font-size:16px;">Yeni Kupon Oluştur</h3>
+            <button type="button" id="resetCouponFormBtn" class="small ghost" style="display:none;">Yeni Ekleme Moduna Dön</button>
+          </div>
+          <form id="couponForm">
+            <input type="hidden" id="couponEditId" />
+            <div class="grid-two">
+              <div class="hm-field">
+                <label>Kupon Kodu * (Örn: HOSGELDIN50)</label>
+                <input id="cupCode" required placeholder="HOSGELDIN50" style="text-transform:uppercase;" />
+              </div>
+              <div class="hm-field">
+                <label>Kupon Başlığı *</label>
+                <input id="cupTitle" required placeholder="İlk Siparişe 50 TL İndirim" />
+              </div>
+            </div>
+            <div class="hm-field">
+              <label>Açıklama</label>
+              <input id="cupDesc" placeholder="Müşteriye gösterilecek kısa kupon koşul açıklaması" />
+            </div>
+            <div class="grid-two">
+              <div class="hm-field">
+                <label>İndirim Tipi</label>
+                <select id="cupDiscountType">
+                  <option value="fixed_amount">Sabit Tutar (TL)</option>
+                  <option value="percentage">Yüzde (%)</option>
+                </select>
+              </div>
+              <div class="hm-field">
+                <label>İndirim Değeri *</label>
+                <input type="number" step="0.01" min="0.01" id="cupDiscountValue" value="50" required />
+              </div>
+            </div>
+            <div class="grid-two">
+              <div class="hm-field">
+                <label>Minimum Sepet Tutarı (TL)</label>
+                <input type="number" step="0.01" min="0" id="cupMinCart" value="250" />
+              </div>
+              <div class="hm-field">
+                <label>Maksimum İndirim Tutarı (TL, 0 = sınırsız)</label>
+                <input type="number" step="0.01" min="0" id="cupMaxDiscount" value="0" />
+              </div>
+            </div>
+            <div class="grid-two">
+              <div class="hm-field">
+                <label>Toplam Kullanım Sınırı (0 = sınırsız)</label>
+                <input type="number" min="0" id="cupTotalLimit" value="100" />
+              </div>
+              <div class="hm-field">
+                <label>Kullanıcı Başına Sınır (0 = sınırsız)</label>
+                <input type="number" min="0" id="cupPerUserLimit" value="1" />
+              </div>
+            </div>
+            <div class="grid-two">
+              <div class="hm-field">
+                <label>Geçerli Ürün ID'leri (Virgülle, boşsa tümü)</label>
+                <input id="cupProductIds" placeholder="Opsiyonel ürün ID listesi" />
+              </div>
+              <div class="hm-field">
+                <label>Geçerli Kategoriler (Virgülle, boşsa tümü)</label>
+                <input id="cupCategoryIds" placeholder="Örn: Temel Gıda, İçecek" />
+              </div>
+            </div>
+            <div class="grid-two">
+              <div class="hm-field">
+                <label>Başlangıç Tarihi</label>
+                <input type="datetime-local" id="cupStartsAt" />
+              </div>
+              <div class="hm-field">
+                <label>Bitiş Tarihi</label>
+                <input type="datetime-local" id="cupEndsAt" />
+              </div>
+            </div>
+            <div class="grid-two">
+              <div class="hm-field">
+                <label>İlk Sipariş Koşulu</label>
+                <select id="cupFirstOrder">
+                  <option value="false">Tüm Siparişlerde Geçerli</option>
+                  <option value="true">Yalnızca İlk Siparişte Geçerli</option>
+                </select>
+              </div>
+              <div class="hm-field">
+                <label>Aktiflik</label>
+                <select id="cupIsActive">
+                  <option value="true">Aktif</option>
+                  <option value="false">Pasif</option>
+                </select>
+              </div>
+            </div>
+            <button type="submit" id="cupSubmitBtn">Kuponu Kaydet</button>
+            <div id="cupFormMsg" class="muted" style="margin-top:8px;"></div>
+          </form>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="/public/admin/admin.js"></script>
+  <script src="/public/admin/coupons.js"></script>
+</body>
+</html>
