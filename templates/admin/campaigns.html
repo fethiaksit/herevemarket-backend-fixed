@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Her Eve Market Admin — Kampanyalar</title>
+  <link rel="icon" type="image/png" href="/public/admin/assets/favicon.png" />
+  <link rel="stylesheet" href="/public/admin/admin.css" />
+</head>
+<body>
+  <div class="hm-app-shell">
+    {{ template "hm_sidebar" . }}
+    <div class="hm-main-wrapper">
+      {{ template "hm_topbar" . }}
+
+      <main class="hm-content">
+        <div class="hm-page-header">
+          <div class="hm-page-header-info">
+            <h2>Kampanya Yönetimi</h2>
+            <p>Ürün, kategori, sepet tutarı, çoklu alım, saatlik (Happy Hour) ve ücretsiz teslimat kampanyalarını yönetin</p>
+          </div>
+          <div class="hm-page-actions">
+            <span id="campaignsUpdatedAt" class="muted">Yükleniyor...</span>
+            <button type="button" id="refreshCampaignsBtn" class="small ghost">Yenile</button>
+          </div>
+        </div>
+
+        <div class="hm-kpi-grid">
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Toplam Kampanya</span></div>
+            <div class="hm-kpi-value" id="kpiCampTotal">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Aktif Yayında</span></div>
+            <div class="hm-kpi-value" id="kpiCampActive" style="color:var(--hm-primary);">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Zamanlanmış / Saat Dışı</span></div>
+            <div class="hm-kpi-value" id="kpiCampScheduled" style="color:var(--hm-info);">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Toplam Uygulama Sayısı</span></div>
+            <div class="hm-kpi-value" id="kpiCampUsages">-</div>
+          </div>
+        </div>
+
+        <section style="margin-bottom:16px;padding:12px 16px;border-radius:10px;border:1px solid var(--hm-border);background:var(--hm-surface);">
+          <strong>Çakışma ve Öncelik Kuralları (Backend Kuruş Motoru):</strong>
+          <span class="muted" style="font-size:13px;">
+            Aynı ürüne veya sepete birden fazla kampanya denk geldiğinde en yüksek <strong>öncelik (priority)</strong> puanına sahip kampanya uygulanır; eşit öncelikte müşteriye en yüksek kuruş indirimi sağlayan kampanya seçilir. Varsayılan olarak indirimler üst üste binmez ve tüm nihai fiyatlar backend tarafından kuruş hassasiyetiyle doğrulanır.
+          </span>
+        </section>
+
+        <section>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+            <h3 style="margin:0;font-size:16px;">Kampanya Listesi</h3>
+            <span id="campaignsStatus" class="muted"></span>
+          </div>
+          <div class="hm-table-container">
+            <table class="hm-table">
+              <thead>
+                <tr>
+                  <th>Öncelik</th>
+                  <th>Kampanya Adı &amp; Türü</th>
+                  <th>İndirim &amp; Koşul</th>
+                  <th>Kapsam &amp; Saat</th>
+                  <th>Tarih Aralığı</th>
+                  <th>Kullanım / Durum</th>
+                  <th>İşlemler</th>
+                </tr>
+              </thead>
+              <tbody id="campaignsTableBody">
+                <tr><td colspan="7" class="muted">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section style="margin-top:20px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+            <h3 id="campaignFormTitle" style="margin:0;font-size:16px;">Yeni Kampanya Oluştur</h3>
+            <button type="button" id="resetCampaignFormBtn" class="small ghost" style="display:none;">Yeni Ekleme Moduna Dön</button>
+          </div>
+          <form id="campaignForm">
+            <input type="hidden" id="campaignEditId" />
+            <div class="grid-two">
+              <div class="hm-field">
+                <label>Kampanya Adı *</label>
+                <input id="campName" required placeholder="Örn: Hafta Sonu Sepette %15 İndirim" />
+              </div>
+              <div class="hm-field">
+                <label>Kampanya Türü *</label>
+                <select id="campType">
+                  <option value="percentage">Yüzdelik İndirim (Sepet)</option>
+                  <option value="fixed_amount">Sabit Tutarlı İndirim (Sepet)</option>
+                  <option value="product_discount">Ürüne Özel İndirim</option>
+                  <option value="category_discount">Kategoriye Özel İndirim</option>
+                  <option value="multi_product">Çoklu Ürün Kampanyası (Min Adet)</option>
+                  <option value="cart_threshold">Sepet Tutarına Göre İndirim</option>
+                  <option value="free_delivery">Ücretsiz Teslimat</option>
+                  <option value="happy_hour">Belirli Saatlerde Geçerli Kampanya (Happy Hour)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="hm-field">
+              <label>Açıklama</label>
+              <input id="campDescription" placeholder="Müşteri uygulamasında görünecek kısa kampanya açıklaması" />
+            </div>
+
+            <div class="grid-two">
+              <div class="hm-field">
+                <label>İndirim Hesaplama Tipi</label>
+                <select id="campDiscountType">
+                  <option value="percentage">Yüzde (%)</option>
+                  <option value="fixed_amount">Sabit Tutar (TL)</option>
+                  <option value="free_delivery">Ücretsiz Teslimat</option>
+                </select>
+              </div>
+              <div class="hm-field">
+                <label>İndirim Değeri (% veya TL)</label>
+                <input type="number" step="0.01" min="0" id="campDiscountValue" value="10" />
+              </div>
+            </div>
+
+            <div class="grid-two">
+              <div class="hm-field">
+                <label>Minimum Sepet Tutarı (TL)</label>
+                <input type="number" step="0.01" min="0" id="campMinCart" value="0" />
+              </div>
+              <div class="hm-field">
+                <label>Maksimum İndirim Tutarı (TL, 0 = sınırsız)</label>
+                <input type="number" step="0.01" min="0" id="campMaxDiscount" value="0" />
+              </div>
+            </div>
+
+            <div class="grid-two">
+              <div class="hm-field">
+                <label>Minimum Ürün Adedi (Çoklu Ürün Kampanyası için)</label>
+                <input type="number" min="0" id="campMinQty" value="0" />
+              </div>
+              <div class="hm-field">
+                <label>Öncelik Puanı (Büyük olan kazanır)</label>
+                <input type="number" id="campPriority" value="10" />
+              </div>
+            </div>
+
+            <div class="grid-two">
+              <div class="hm-field">
+                <label>Kapsamdaki Ürün ID'leri (Virgülle ayırın, boşsa tümü)</label>
+                <input id="campProductIds" placeholder="Örn: 6b118c9163fb5708283c8a85" />
+              </div>
+              <div class="hm-field">
+                <label>Kapsamdaki Kategoriler (Virgülle ayırın)</label>
+                <input id="campCategoryIds" placeholder="Örn: Süt & Kahvaltılık, İçecek" />
+              </div>
+            </div>
+
+            <div class="grid-two">
+              <div class="hm-field">
+                <label>Geçerli Başlangıç Saati (Opsiyonel / Happy Hour, HH:MM)</label>
+                <input id="campStartHour" placeholder="18:00" />
+              </div>
+              <div class="hm-field">
+                <label>Geçerli Bitiş Saati (Opsiyonel / Happy Hour, HH:MM)</label>
+                <input id="campEndHour" placeholder="22:00" />
+              </div>
+            </div>
+
+            <div class="grid-two">
+              <div class="hm-field">
+                <label>Başlangıç Tarihi</label>
+                <input type="datetime-local" id="campStartsAt" />
+              </div>
+              <div class="hm-field">
+                <label>Bitiş Tarihi</label>
+                <input type="datetime-local" id="campEndsAt" />
+              </div>
+            </div>
+
+            <div class="grid-two">
+              <div class="hm-field">
+                <label>Mevcut İndirimle Birleşebilir mi?</label>
+                <select id="campStackable">
+                  <option value="false">Hayır (En avantajlı tek fiyat uygulanır)</option>
+                  <option value="true">Evet (Üst üste uygulanabilir)</option>
+                </select>
+              </div>
+              <div class="hm-field">
+                <label>Durum</label>
+                <select id="campIsActive">
+                  <option value="true">Aktif</option>
+                  <option value="false">Pasif</option>
+                </select>
+              </div>
+            </div>
+
+            <button type="submit" id="campSubmitBtn">Kampanyayı Kaydet</button>
+            <div id="campFormMessage" class="muted" style="margin-top:8px;"></div>
+          </form>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="/public/admin/admin.js"></script>
+  <script src="/public/admin/campaigns.js"></script>
+</body>
+</html>

@@ -257,5 +257,14 @@ func EnsureMarketingIndexes(db *mongo.Database) error {
 		log.Println("EnsureMarketingIndexes slider warning:", err)
 		return err
 	}
+
+	campIdx := mongo.IndexModel{
+		Keys:    bson.D{{Key: "isActive", Value: 1}, {Key: "priority", Value: -1}},
+		Options: options.Index().SetName("campaign_active_priority_index"),
+	}
+	if _, err := db.Collection("campaigns").Indexes().CreateOne(ctx, campIdx); err != nil {
+		log.Println("EnsureMarketingIndexes campaign warning:", err)
+		return err
+	}
 	return nil
 }

@@ -54,3 +54,7 @@ func AdminDeliveriesPage(c *gin.Context) {
 func AdminSlidersPage(c *gin.Context) {
 	c.HTML(200, "sliders.html", adminPageData("Slider & Banner", "Pazarlama / Dinamik Slider Yönetimi"))
 }
+
+func AdminCampaignsPage(c *gin.Context) {
+	c.HTML(200, "campaigns.html", adminPageData("Kampanya Yönetimi", "Pazarlama / İndirim ve Kampanya Kuralları"))
+}

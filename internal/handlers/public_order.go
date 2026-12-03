@@ -258,11 +258,13 @@ func CreateOrder(db *mongo.Database, jwtSecret string) gin.HandlerFunc {
 		var responsePayload gin.H
 
 		_, err = session.WithTransaction(ctx, func(sessCtx mongo.SessionContext) (interface{}, error) {
-			resolvedItems := make([]models.OrderItem, 0, len(aggregatedItems))
-			var subtotalKurus int64
-			var discountKurus int64
-			var totalKurus int64
+			now := time.Now()
+			activeCampaigns, campErr := fetchActiveCampaigns(sessCtx, db, now)
+			if campErr != nil {
+				return nil, campErr
+			}
 
+			pricedInputs := make([]pricedLineInput, 0, len(aggregatedItems))
 			for _, reqItem := range aggregatedItems {
 				productID, err := primitive.ObjectIDFromHex(reqItem.ProductID)
 				if err != nil {
@@ -297,14 +299,11 @@ func CreateOrder(db *mongo.Database, jwtSecret string) gin.HandlerFunc {
 				if err != nil {
 					return nil, validationError{Message: "invalid product price in catalog"}
 				}
-
-				unitKurus := baseKurus
 				if product.SaleEnabled {
 					saleKurus, err := toKurus(product.SalePrice)
 					if err != nil || saleKurus >= baseKurus {
 						return nil, validationError{Message: "invalid campaign price for product"}
 					}
-					unitKurus = saleKurus
 				}
 
 				if product.Stock < reqItem.Quantity {
@@ -336,29 +335,43 @@ func CreateOrder(db *mongo.Database, jwtSecret string) gin.HandlerFunc {
 					}
 				}
 
-				qty64 := int64(reqItem.Quantity)
-				lineBaseKurus := baseKurus * qty64
-				lineTotalKurus := unitKurus * qty64
-				lineDiscountKurus := lineBaseKurus - lineTotalKurus
-
-				subtotalKurus += lineBaseKurus
-				discountKurus += lineDiscountKurus
-				totalKurus += lineTotalKurus
-
-				unitPriceFloat := fromKurus(unitKurus)
-				lineTotalFloat := fromKurus(lineTotalKurus)
-
-				resolvedItems = append(resolvedItems, models.OrderItem{
-					ProductID:      productID,
-					Name:           strings.TrimSpace(product.Name),
-					Price:          unitPriceFloat,
-					UnitPrice:      unitPriceFloat,
-					TotalLinePrice: lineTotalFloat,
-					Quantity:       reqItem.Quantity,
+				pricedInputs = append(pricedInputs, pricedLineInput{
+					Product:  product,
+					Quantity: reqItem.Quantity,
 				})
 			}
 
-			now := time.Now()
+			pricing := evaluateCartPricing(pricedInputs, activeCampaigns, now)
+			resolvedItems := make([]models.OrderItem, 0, len(pricing.Lines))
+			for _, line := range pricing.Lines {
+				unitPriceFloat := fromKurus(line.FinalUnitKurus)
+				lineTotalFloat := fromKurus(line.LineTotalKurus)
+				resolvedItems = append(resolvedItems, models.OrderItem{
+					ProductID:      line.Product.ID,
+					Name:           strings.TrimSpace(line.Product.Name),
+					Price:          unitPriceFloat,
+					UnitPrice:      unitPriceFloat,
+					TotalLinePrice: lineTotalFloat,
+					Quantity:       line.Quantity,
+				})
+			}
+
+			subtotalKurus := pricing.SubtotalKurus
+			discountKurus := pricing.TotalDiscountKurus
+			campaignDiscountKurus := pricing.CampaignDiscountKurus
+			totalKurus := pricing.FinalTotalKurus
+
+			// Increment usageCount for any applied campaigns inside the same transaction
+			for _, applied := range pricing.AppliedCampaigns {
+				if cid, cidErr := primitive.ObjectIDFromHex(applied.CampaignID); cidErr == nil {
+					_, _ = db.Collection("campaigns").UpdateOne(
+						sessCtx,
+						bson.M{"_id": cid},
+						bson.M{"$inc": bson.M{"usageCount": 1}},
+					)
+				}
+			}
+
 			newOrderID := primitive.NewObjectID()
 
 			// Generate single-use 6-digit delivery verification code (encrypted at rest, never logged)
@@ -393,6 +406,10 @@ func CreateOrder(db *mongo.Database, jwtSecret string) gin.HandlerFunc {
 				Items:                  resolvedItems,
 				Subtotal:               fromKurus(subtotalKurus),
 				Discount:               fromKurus(discountKurus),
+				CampaignDiscount:       fromKurus(campaignDiscountKurus),
+				DeliveryFee:            fromKurus(pricing.DeliveryFeeKurus),
+				FreeDelivery:           pricing.FreeDelivery,
+				AppliedCampaigns:       pricing.AppliedCampaigns,
 				Total:                  fromKurus(totalKurus),
 				TotalPrice:             fromKurus(totalKurus),
 				Customer: models.OrderCustomer{
@@ -520,11 +537,15 @@ func buildCreateOrderResponse(order models.Order, idempotentReplay bool) gin.H {
 		"customer":      order.Customer,
 		"createdAt":     order.CreatedAt,
 		"summary": gin.H{
-			"subtotal":  order.Subtotal,
-			"discount":  order.Discount,
-			"total":     order.Total,
-			"itemCount": itemCount,
-			"isGuest":   order.IsGuest,
+			"subtotal":         order.Subtotal,
+			"discount":         order.Discount,
+			"campaignDiscount": order.CampaignDiscount,
+			"deliveryFee":      order.DeliveryFee,
+			"freeDelivery":     order.FreeDelivery,
+			"appliedCampaigns": order.AppliedCampaigns,
+			"total":            order.Total,
+			"itemCount":        itemCount,
+			"isGuest":          order.IsGuest,
 		},
 		"message": "order created",
 	}

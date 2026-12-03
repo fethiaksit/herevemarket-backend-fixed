@@ -12,6 +12,8 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
+
+	"backend/internal/models"
 )
 
 func GetPublicProductByID(db *mongo.Database) gin.HandlerFunc {
@@ -56,8 +58,10 @@ func GetPublicProductByID(db *mongo.Database) gin.HandlerFunc {
 			respondWithError(c, http.StatusInternalServerError, route, "decode error")
 			return
 		}
+		list := []models.Product{product}
+		EnrichProductsWithCampaigns(ctx, db, list)
 
-		c.JSON(http.StatusOK, product)
+		c.JSON(http.StatusOK, list[0])
 	}
 }
 
@@ -139,6 +143,7 @@ func GetProducts(db *mongo.Database) gin.HandlerFunc {
 			respondWithError(c, http.StatusInternalServerError, route, "decode error")
 			return
 		}
+		EnrichProductsWithCampaigns(ctx, db, products)
 
 		totalPages := int64(0)
 		if limit > 0 {
@@ -222,6 +227,7 @@ func GetCampaignProducts(db *mongo.Database) gin.HandlerFunc {
 			respondWithError(c, http.StatusInternalServerError, route, "decode error")
 			return
 		}
+		EnrichProductsWithCampaigns(ctx, db, products)
 
 		totalPages := int64(0)
 		if limit > 0 {

@@ -10,9 +10,13 @@ type Product struct {
 	ID          primitive.ObjectID `bson:"_id,omitempty" json:"id"`
 	Name        string             `bson:"name" json:"name"`
 	Price       float64            `bson:"price" json:"price"`
-	SaleEnabled bool               `bson:"saleEnabled" json:"saleEnabled"`
-	SalePrice   float64            `bson:"salePrice" json:"salePrice"`
-	IsOnSale    bool               `bson:"-" json:"isOnSale"`
+	SaleEnabled        bool               `bson:"saleEnabled" json:"saleEnabled"`
+	SalePrice          float64            `bson:"salePrice" json:"salePrice"`
+	IsOnSale           bool               `bson:"-" json:"isOnSale"`
+	EffectivePrice     float64            `bson:"-" json:"effectivePrice,omitempty"`
+	DiscountPercent    int                `bson:"-" json:"discountPercent,omitempty"`
+	ActiveCampaignID   string             `bson:"-" json:"activeCampaignId,omitempty"`
+	ActiveCampaignName string             `bson:"-" json:"activeCampaignName,omitempty"`
 	Category    StringList         `bson:"category" json:"category"`
 	Description string             `bson:"description,omitempty" json:"description,omitempty"`
 	Barcode     string             `bson:"barcode,omitempty" json:"barcode,omitempty"`

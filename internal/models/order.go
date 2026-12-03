@@ -73,6 +73,10 @@ type Order struct {
 	Items                  []OrderItem               `bson:"items" json:"items"`
 	Subtotal               float64                   `bson:"subtotal,omitempty" json:"subtotal"`
 	Discount               float64                   `bson:"discount,omitempty" json:"discount"`
+	CampaignDiscount       float64                   `bson:"campaignDiscount,omitempty" json:"campaignDiscount,omitempty"`
+	DeliveryFee            float64                   `bson:"deliveryFee,omitempty" json:"deliveryFee,omitempty"`
+	FreeDelivery           bool                      `bson:"freeDelivery,omitempty" json:"freeDelivery,omitempty"`
+	AppliedCampaigns       []AppliedCampaignRecord   `bson:"appliedCampaigns,omitempty" json:"appliedCampaigns,omitempty"`
 	TotalPrice             float64                   `bson:"totalPrice" json:"totalPrice"`
 	Total                  float64                   `bson:"total,omitempty" json:"total"`
 	Customer               OrderCustomer             `bson:"customer" json:"customer"`

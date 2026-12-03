@@ -95,6 +95,7 @@ func SetupRouter(db *mongo.Database, env config.Config) *gin.Engine {
 	r.GET("/admin/couriers", handlers.AdminCouriersPage)
 	r.GET("/admin/deliveries", handlers.AdminDeliveriesPage)
 	r.GET("/admin/sliders", handlers.AdminSlidersPage)
+	r.GET("/admin/campaigns", handlers.AdminCampaignsPage)
 
 	authLimiter := middleware.NewIPRateLimiter(time.Minute, 20)
 	guestOrderLimiter := middleware.NewIPRateLimiter(time.Minute, 15)
@@ -130,6 +131,8 @@ func SetupRouter(db *mongo.Database, env config.Config) *gin.Engine {
 	r.GET("/categories", handlers.GetCategories(db))
 	r.GET("/delivery-zones", handlers.GetDeliveryZones())
 	r.GET("/sliders", handlers.GetPublicSliders(db))
+	r.GET("/campaigns", handlers.GetPublicCampaigns(db))
+	r.POST("/pricing/preview", handlers.PreviewCartPricing(db, env.JWTSecret))
 
 	// Order endpoints:
 	// - GET /orders is protected by UserAuth and returns only the authenticated user's own orders (never public)
@@ -208,6 +211,12 @@ func SetupRouter(db *mongo.Database, env config.Config) *gin.Engine {
 		admin.PATCH("/sliders/:id/status", handlers.AdminToggleSliderStatus(db))
 		admin.PATCH("/sliders/reorder", handlers.AdminReorderSliders(db))
 		admin.DELETE("/sliders/:id", handlers.AdminDeleteSlider(db))
+
+		admin.GET("/campaigns", handlers.AdminListCampaigns(db))
+		admin.POST("/campaigns", handlers.AdminCreateCampaign(db))
+		admin.PUT("/campaigns/:id", handlers.AdminUpdateCampaign(db))
+		admin.PATCH("/campaigns/:id/status", handlers.AdminToggleCampaignStatus(db))
+		admin.DELETE("/campaigns/:id", handlers.AdminDeleteCampaign(db))
 	}
 
 	// Courier Auth & Protected Delivery API Group (FAZ 03.2 / 03.3)
