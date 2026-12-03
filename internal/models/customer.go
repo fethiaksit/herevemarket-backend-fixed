@@ -13,8 +13,9 @@ type Customer struct {
 	LastName     string               `bson:"lastName" json:"lastName"`
 	Name         string               `bson:"name,omitempty" json:"name,omitempty"`
 	Email        string               `bson:"email" json:"email"`
-	Phone        string               `bson:"phone,omitempty" json:"phone,omitempty"`
-	PasswordHash string               `bson:"passwordHash" json:"-"`
+	Phone         string               `bson:"phone,omitempty" json:"phone,omitempty"`
+	PhoneVerified bool                 `bson:"phoneVerified,omitempty" json:"phoneVerified,omitempty"`
+	PasswordHash  string               `bson:"passwordHash" json:"-"`
 	IsActive     bool                 `bson:"isActive" json:"isActive"`
 	Role         string               `bson:"role" json:"role"`
 	Addresses    []Address            `bson:"addresses,omitempty" json:"addresses,omitempty"`

@@ -18,61 +18,8 @@ import (
 	"backend/internal/models"
 )
 
-var validOrderStatuses = map[string]struct{}{
-	"pending":    {},
-	"approved":   {},
-	"processing": {},
-	"shipped":    {},
-	"cancelled":  {},
-	"delivered":  {},
-}
-
-var allowedOrderTransitions = map[string]map[string]bool{
-	"pending": {
-		"pending":    true,
-		"approved":   true,
-		"processing": true,
-		"shipped":    true,
-		"delivered":  true,
-		"cancelled":  true,
-	},
-	"approved": {
-		"approved":   true,
-		"processing": true,
-		"shipped":    true,
-		"delivered":  true,
-		"cancelled":  true,
-	},
-	"processing": {
-		"processing": true,
-		"shipped":    true,
-		"delivered":  true,
-		"cancelled":  true,
-	},
-	"shipped": {
-		"shipped":   true,
-		"delivered": true,
-		"cancelled": true,
-	},
-	"delivered": {
-		"delivered": true,
-	},
-	"cancelled": {
-		"cancelled": true,
-	},
-}
-
 func isValidOrderStatusTransition(fromStatus, toStatus string) bool {
-	from := strings.ToLower(strings.TrimSpace(fromStatus))
-	to := strings.ToLower(strings.TrimSpace(toStatus))
-	if from == "" {
-		from = "pending"
-	}
-	allowed, ok := allowedOrderTransitions[from]
-	if !ok {
-		return false
-	}
-	return allowed[to]
+	return IsValidDeliveryTransition(fromStatus, toStatus)
 }
 
 type errOrderDeliveredCannotCancel struct{}
@@ -91,24 +38,35 @@ func (e errInvalidOrderTransition) Error() string {
 }
 
 type adminOrderResponse struct {
-	ID            primitive.ObjectID   `json:"id" bson:"_id"`
-	OrderCode     string               `json:"orderCode"`
-	UserID        *primitive.ObjectID  `json:"userId,omitempty" bson:"userId"`
-	IsGuest       bool                 `json:"isGuest" bson:"isGuest"`
-	UserPhone     string               `json:"userPhone,omitempty"`
-	Address       *adminOrderAddress   `json:"address"`
-	Items         []models.OrderItem   `json:"items" bson:"items"`
-	Subtotal      float64              `json:"subtotal,omitempty" bson:"subtotal,omitempty"`
-	Discount      float64              `json:"discount,omitempty" bson:"discount,omitempty"`
-	Total         float64              `json:"total,omitempty" bson:"total,omitempty"`
-	TotalPrice    float64              `json:"totalPrice" bson:"totalPrice"`
-	Customer      models.OrderCustomer `json:"customer" bson:"customer"`
-	PaymentMethod string               `json:"paymentMethod" bson:"paymentMethod"`
-	Status        string               `json:"status" bson:"status"`
-	StockRestored bool                 `json:"stockRestored" bson:"stockRestored"`
-	CreatedAt     time.Time            `json:"createdAt" bson:"createdAt"`
-	UpdatedAt     *time.Time           `json:"updatedAt,omitempty" bson:"updatedAt,omitempty"`
-	CancelledAt   *time.Time           `json:"cancelledAt,omitempty" bson:"cancelledAt,omitempty"`
+	ID               primitive.ObjectID               `json:"id" bson:"_id"`
+	OrderCode        string                           `json:"orderCode"`
+	UserID           *primitive.ObjectID              `json:"userId,omitempty" bson:"userId"`
+	IsGuest          bool                             `json:"isGuest" bson:"isGuest"`
+	UserPhone        string                           `json:"userPhone,omitempty"`
+	Address          *adminOrderAddress               `json:"address"`
+	Items            []models.OrderItem               `json:"items" bson:"items"`
+	Subtotal         float64                          `json:"subtotal,omitempty" bson:"subtotal,omitempty"`
+	Discount         float64                          `json:"discount,omitempty" bson:"discount,omitempty"`
+	Total            float64                          `json:"total,omitempty" bson:"total,omitempty"`
+	TotalPrice       float64                          `json:"totalPrice" bson:"totalPrice"`
+	Customer         models.OrderCustomer             `json:"customer" bson:"customer"`
+	PaymentMethod    string                           `json:"paymentMethod" bson:"paymentMethod"`
+	Status           string                           `json:"status" bson:"status"`
+	CourierID        *primitive.ObjectID              `json:"courierId,omitempty" bson:"courierId,omitempty"`
+	CourierName      string                           `json:"courierName,omitempty" bson:"courierName,omitempty"`
+	AssignedAt       *time.Time                       `json:"assignedAt,omitempty" bson:"assignedAt,omitempty"`
+	AcceptedAt       *time.Time                       `json:"acceptedAt,omitempty" bson:"acceptedAt,omitempty"`
+	OutForDeliveryAt *time.Time                       `json:"outForDeliveryAt,omitempty" bson:"outForDeliveryAt,omitempty"`
+	DeliveredAt      *time.Time                       `json:"deliveredAt,omitempty" bson:"deliveredAt,omitempty"`
+	FailedAt         *time.Time                       `json:"failedAt,omitempty" bson:"failedAt,omitempty"`
+	FailureReason    string                           `json:"failureReason,omitempty" bson:"failureReason,omitempty"`
+	FailureNote      string                           `json:"failureNote,omitempty" bson:"failureNote,omitempty"`
+	ReturnedToStore  bool                             `json:"returnedToStore,omitempty" bson:"returnedToStore,omitempty"`
+	StockRestored    bool                             `json:"stockRestored" bson:"stockRestored"`
+	StatusHistory    []models.OrderStatusHistoryEntry `json:"statusHistory,omitempty" bson:"statusHistory,omitempty"`
+	CreatedAt        time.Time                        `json:"createdAt" bson:"createdAt"`
+	UpdatedAt        *time.Time                       `json:"updatedAt,omitempty" bson:"updatedAt,omitempty"`
+	CancelledAt      *time.Time                       `json:"cancelledAt,omitempty" bson:"cancelledAt,omitempty"`
 }
 
 type adminOrderAddress struct {
@@ -186,12 +144,31 @@ func CancelOrderTransactional(
 			claimFilter["userId"] = *ownerUserID
 		}
 
+		actorID := ""
+		actorRole := "system"
+		if ownerUserID != nil {
+			actorID = ownerUserID.Hex()
+			actorRole = "customer"
+		} else {
+			actorRole = "admin"
+		}
+
 		update := bson.M{
 			"$set": bson.M{
-				"status":        "cancelled",
+				"status":        OrderStatusCancelled,
 				"stockRestored": true,
 				"cancelledAt":   now,
 				"updatedAt":     now,
+			},
+			"$push": bson.M{
+				"statusHistory": models.OrderStatusHistoryEntry{
+					FromStatus: currentStatus,
+					ToStatus:   OrderStatusCancelled,
+					ActorID:    actorID,
+					ActorRole:  actorRole,
+					Timestamp:  now,
+					Note:       "Sipariş iptal edildi ve stok iade edildi",
+				},
 			},
 		}
 
@@ -429,6 +406,7 @@ func AdminUpdateOrderStatus(db *mongo.Database) gin.HandlerFunc {
 
 		var payload struct {
 			Status string `json:"status"`
+			Note   string `json:"note"`
 		}
 		if err := c.ShouldBindJSON(&payload); err != nil {
 			respondWithError(c, http.StatusBadRequest, route, "invalid payload")
@@ -436,7 +414,7 @@ func AdminUpdateOrderStatus(db *mongo.Database) gin.HandlerFunc {
 		}
 
 		status := strings.ToLower(strings.TrimSpace(payload.Status))
-		if _, ok := validOrderStatuses[status]; !ok {
+		if !IsValidDeliveryStatus(status) {
 			respondWithError(c, http.StatusBadRequest, route, "invalid status")
 			return
 		}
@@ -444,7 +422,7 @@ func AdminUpdateOrderStatus(db *mongo.Database) gin.HandlerFunc {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 
-		if status == "cancelled" {
+		if status == OrderStatusCancelled {
 			_, _, cancelErr := CancelOrderTransactional(ctx, db, orderID, nil)
 			if cancelErr != nil {
 				if errors.Is(cancelErr, mongo.ErrNoDocuments) {
@@ -481,7 +459,33 @@ func AdminUpdateOrderStatus(db *mongo.Database) gin.HandlerFunc {
 			}
 
 			now := time.Now()
-			update := bson.M{"$set": bson.M{"status": status, "updatedAt": now}}
+			setFields := bson.M{"status": status, "updatedAt": now}
+			if status == OrderStatusDelivered && existing.DeliveredAt == nil {
+				setFields["deliveredAt"] = now
+			}
+			if (status == OrderStatusOutForDelivery || status == OrderStatusShipped) && existing.OutForDeliveryAt == nil {
+				setFields["outForDeliveryAt"] = now
+			}
+
+			actorID := extractActorIDFromContext(c)
+			note := strings.TrimSpace(payload.Note)
+			if note == "" {
+				note = "Yönetici durum güncellemesi: " + DeliveryStatusLabelTR(status)
+			}
+
+			update := bson.M{
+				"$set": setFields,
+				"$push": bson.M{
+					"statusHistory": models.OrderStatusHistoryEntry{
+						FromStatus: existing.Status,
+						ToStatus:   status,
+						ActorID:    actorID,
+						ActorRole:  "admin",
+						Timestamp:  now,
+						Note:       note,
+					},
+				},
+			}
 			res, err := db.Collection("orders").UpdateOne(ctx, bson.M{"_id": orderID}, update)
 			if err != nil {
 				respondWithError(c, http.StatusInternalServerError, route, "db error")
@@ -619,7 +623,7 @@ func buildAdminOrdersFilter(ctx context.Context, db *mongo.Database, c *gin.Cont
 
 	status := strings.ToLower(strings.TrimSpace(c.Query("status")))
 	if status != "" {
-		if _, ok := validOrderStatuses[status]; !ok {
+		if !IsValidDeliveryStatus(status) {
 			return nil, errors.New("invalid status filter")
 		}
 		filter["status"] = status

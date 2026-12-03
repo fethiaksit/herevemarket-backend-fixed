@@ -86,21 +86,24 @@ func ValidateNewPassword(password string) (string, string, bool) {
 // UnifiedAccount abstracts an authenticated account from either `users` or `customers` collection
 // without destructively merging existing MongoDB collections.
 type UnifiedAccount struct {
-	ID           primitive.ObjectID
-	Email        string
-	PasswordHash string
-	Name         string
-	FirstName    string
-	LastName     string
-	Phone        string
-	Role         string
-	IsActive     bool
-	Addresses    []models.Address
-	Favorites    []primitive.ObjectID
-	Collection   string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID            primitive.ObjectID
+	Email         string
+	PasswordHash  string
+	Name          string
+	FirstName     string
+	LastName      string
+	Phone         string
+	PhoneVerified bool
+	Role          string
+	IsActive      bool
+	Addresses     []models.Address
+	Favorites     []primitive.ObjectID
+	Collection    string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
+
+var errAmbiguousPhone = errors.New("ambiguous phone number across multiple accounts")
 
 func findAccountByEmail(ctx context.Context, db *mongo.Database, email string) (*UnifiedAccount, error) {
 	normalized := strings.ToLower(strings.TrimSpace(email))
@@ -234,73 +237,88 @@ func findAccountByPhone(ctx context.Context, db *mongo.Database, rawPhone string
 	}
 
 	filter := bson.M{"phone": bson.M{"$in": variants}}
+	matches := make([]*UnifiedAccount, 0, 2)
 
-	var user models.User
-	err := db.Collection("users").FindOne(ctx, filter).Decode(&user)
-	if err == nil {
-		isActive := true
-		if user.IsActive != nil {
-			isActive = *user.IsActive
+	if cur, err := db.Collection("users").Find(ctx, filter); err == nil {
+		var users []models.User
+		if decErr := cur.All(ctx, &users); decErr == nil {
+			for _, user := range users {
+				isActive := true
+				if user.IsActive != nil {
+					isActive = *user.IsActive
+				}
+				role := strings.TrimSpace(user.Role)
+				if role == "" || role == "user" {
+					role = "customer"
+				}
+				matches = append(matches, &UnifiedAccount{
+					ID:            user.ID,
+					Email:         user.Email,
+					PasswordHash:  user.PasswordHash,
+					Name:          user.Name,
+					Phone:         user.Phone,
+					PhoneVerified: user.PhoneVerified,
+					Role:          role,
+					IsActive:      isActive,
+					Addresses:     user.Addresses,
+					Favorites:     user.Favorites,
+					Collection:    "users",
+					CreatedAt:     user.CreatedAt,
+					UpdatedAt:     user.UpdatedAt,
+				})
+			}
 		}
-		role := strings.TrimSpace(user.Role)
-		if role == "" || role == "user" {
-			role = "customer"
-		}
-		return &UnifiedAccount{
-			ID:           user.ID,
-			Email:        user.Email,
-			PasswordHash: user.PasswordHash,
-			Name:         user.Name,
-			Phone:        user.Phone,
-			Role:         role,
-			IsActive:     isActive,
-			Addresses:    user.Addresses,
-			Favorites:    user.Favorites,
-			Collection:   "users",
-			CreatedAt:    user.CreatedAt,
-			UpdatedAt:    user.UpdatedAt,
-		}, nil
-	}
-	if err != mongo.ErrNoDocuments {
+		cur.Close(ctx)
+	} else {
 		return nil, err
 	}
 
-	var customer models.Customer
-	err = db.Collection("customers").FindOne(ctx, filter).Decode(&customer)
-	if err == nil {
-		name := strings.TrimSpace(customer.Name)
-		if name == "" {
-			name = strings.TrimSpace(strings.TrimSpace(customer.FirstName) + " " + strings.TrimSpace(customer.LastName))
+	if cur, err := db.Collection("customers").Find(ctx, filter); err == nil {
+		var customers []models.Customer
+		if decErr := cur.All(ctx, &customers); decErr == nil {
+			for _, customer := range customers {
+				name := strings.TrimSpace(customer.Name)
+				if name == "" {
+					name = strings.TrimSpace(strings.TrimSpace(customer.FirstName) + " " + strings.TrimSpace(customer.LastName))
+				}
+				if name == "" {
+					name = "Kullanıcı"
+				}
+				role := strings.TrimSpace(customer.Role)
+				if role == "" || role == "user" {
+					role = "customer"
+				}
+				matches = append(matches, &UnifiedAccount{
+					ID:            customer.ID,
+					Email:         customer.Email,
+					PasswordHash:  customer.PasswordHash,
+					Name:          name,
+					FirstName:     customer.FirstName,
+					LastName:      customer.LastName,
+					Phone:         customer.Phone,
+					PhoneVerified: customer.PhoneVerified,
+					Role:          role,
+					IsActive:      customer.IsActive,
+					Addresses:     customer.Addresses,
+					Favorites:     customer.Favorites,
+					Collection:    "customers",
+					CreatedAt:     customer.CreatedAt,
+					UpdatedAt:     customer.UpdatedAt,
+				})
+			}
 		}
-		if name == "" {
-			name = "Kullanıcı"
-		}
-		role := strings.TrimSpace(customer.Role)
-		if role == "" || role == "user" {
-			role = "customer"
-		}
-		return &UnifiedAccount{
-			ID:           customer.ID,
-			Email:        customer.Email,
-			PasswordHash: customer.PasswordHash,
-			Name:         name,
-			FirstName:    customer.FirstName,
-			LastName:     customer.LastName,
-			Phone:        customer.Phone,
-			Role:         role,
-			IsActive:     customer.IsActive,
-			Addresses:    customer.Addresses,
-			Favorites:    customer.Favorites,
-			Collection:   "customers",
-			CreatedAt:    customer.CreatedAt,
-			UpdatedAt:    customer.UpdatedAt,
-		}, nil
-	}
-	if err != mongo.ErrNoDocuments {
+		cur.Close(ctx)
+	} else {
 		return nil, err
 	}
 
-	return nil, mongo.ErrNoDocuments
+	if len(matches) == 0 {
+		return nil, mongo.ErrNoDocuments
+	}
+	if len(matches) > 1 {
+		return nil, errAmbiguousPhone
+	}
+	return matches[0], nil
 }
 
 func findAccountByID(ctx context.Context, db *mongo.Database, id primitive.ObjectID) (*UnifiedAccount, error) {
@@ -501,13 +519,22 @@ func Login(db *mongo.Database, jwtSecret string, accessTTL, refreshTTL time.Dura
 		defer cancel()
 
 		var (
-			account *UnifiedAccount
-			err     error
+			account        *UnifiedAccount
+			err            error
+			loggedInByPhone bool
 		)
 		if strings.Contains(rawIdentifier, "@") {
 			account, err = findAccountByEmail(ctx, db, strings.ToLower(rawIdentifier))
 		} else {
+			loggedInByPhone = true
 			account, err = findAccountByPhone(ctx, db, rawIdentifier)
+		}
+		if errors.Is(err, errAmbiguousPhone) {
+			c.JSON(http.StatusConflict, gin.H{
+				"error":   "PHONE_LOGIN_AMBIGUOUS",
+				"message": "Bu telefon numarası birden fazla hesapla eşleşiyor. Lütfen e-posta adresinizle giriş yapın.",
+			})
+			return
 		}
 		if err == mongo.ErrNoDocuments {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "INVALID_CREDENTIALS", "message": "E-posta/telefon veya şifre hatalı."})
@@ -515,6 +542,15 @@ func Login(db *mongo.Database, jwtSecret string, accessTTL, refreshTTL time.Dura
 		}
 		if err != nil {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "SERVICE_UNAVAILABLE", "message": "Veritabanı hatası oluştu."})
+			return
+		}
+
+		// FAZ 03.0 Security: Without SMS OTP verification, block unverified phone login in production.
+		if loggedInByPhone && config.AppEnv.Environment == "production" && !account.PhoneVerified {
+			c.JSON(http.StatusForbidden, gin.H{
+				"error":   "PHONE_VERIFICATION_REQUIRED",
+				"message": "Doğrulanmamış telefon numarası ile canlı ortamda giriş yapılamaz. Lütfen e-posta adresinizle giriş yapın.",
+			})
 			return
 		}
 
@@ -832,6 +868,18 @@ func registerCustomer(c *gin.Context, db *mongo.Database, req RegisterRequest, j
 		return
 	}
 
+	if phoneTrimmed := strings.TrimSpace(req.Phone); phoneTrimmed != "" {
+		existingPhone, phoneErr := findAccountByPhone(ctx, db, phoneTrimmed)
+		if errors.Is(phoneErr, errAmbiguousPhone) || existingPhone != nil {
+			c.JSON(http.StatusConflict, gin.H{"error": "PHONE_EXISTS", "message": "Bu telefon numarası ile kayıtlı bir hesap zaten var."})
+			return
+		}
+		if phoneErr != nil && phoneErr != mongo.ErrNoDocuments {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "SERVICE_UNAVAILABLE", "message": "Veritabanı hatası oluştu."})
+			return
+		}
+	}
+
 	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "password hash failed"})
@@ -915,6 +963,18 @@ func registerUser(c *gin.Context, db *mongo.Database, req RegisterUserRequest, j
 	if existing != nil {
 		c.JSON(http.StatusConflict, gin.H{"error": "EMAIL_EXISTS", "message": "Bu e-posta adresi ile kayıtlı bir hesap zaten var."})
 		return
+	}
+
+	if phoneTrimmed := strings.TrimSpace(req.Phone); phoneTrimmed != "" {
+		existingPhone, phoneErr := findAccountByPhone(ctx, db, phoneTrimmed)
+		if errors.Is(phoneErr, errAmbiguousPhone) || existingPhone != nil {
+			c.JSON(http.StatusConflict, gin.H{"error": "PHONE_EXISTS", "message": "Bu telefon numarası ile kayıtlı bir hesap zaten var."})
+			return
+		}
+		if phoneErr != nil && phoneErr != mongo.ErrNoDocuments {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "SERVICE_UNAVAILABLE", "message": "Veritabanı hatası oluştu."})
+			return
+		}
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)

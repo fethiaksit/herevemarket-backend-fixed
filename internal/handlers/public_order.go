@@ -360,18 +360,41 @@ func CreateOrder(db *mongo.Database, jwtSecret string) gin.HandlerFunc {
 
 			now := time.Now()
 			newOrderID := primitive.NewObjectID()
+
+			// Generate single-use 6-digit delivery verification code (encrypted at rest, never logged)
+			deliveryCodeObj, dcErr := GenerateDeliveryCode(newOrderID.Hex(), jwtSecret, now)
+			if dcErr != nil {
+				return nil, dcErr
+			}
+
+			var guestTrackPlain, guestTrackHash string
+			if userID == nil {
+				guestTrackPlain, guestTrackHash, err = GenerateGuestTrackingToken()
+				if err != nil {
+					return nil, err
+				}
+			}
+
+			actorID := ""
+			actorRole := "guest"
+			if userID != nil {
+				actorID = userID.Hex()
+				actorRole = "customer"
+			}
+
 			createdOrder = models.Order{
-				ID:               newOrderID,
-				UserID:           userID,
-				IsGuest:          userID == nil,
-				IdempotencyKey:   idempotencyKey,
-				IdempotencyScope: idempotencyScope,
-				RequestHash:      requestHash,
-				Items:            resolvedItems,
-				Subtotal:         fromKurus(subtotalKurus),
-				Discount:         fromKurus(discountKurus),
-				Total:            fromKurus(totalKurus),
-				TotalPrice:       fromKurus(totalKurus),
+				ID:                     newOrderID,
+				UserID:                 userID,
+				IsGuest:                userID == nil,
+				IdempotencyKey:         idempotencyKey,
+				IdempotencyScope:       idempotencyScope,
+				RequestHash:            requestHash,
+				GuestTrackingTokenHash: guestTrackHash,
+				Items:                  resolvedItems,
+				Subtotal:               fromKurus(subtotalKurus),
+				Discount:               fromKurus(discountKurus),
+				Total:                  fromKurus(totalKurus),
+				TotalPrice:             fromKurus(totalKurus),
 				Customer: models.OrderCustomer{
 					Title:        strings.TrimSpace(req.Customer.Title),
 					Detail:       strings.TrimSpace(req.Customer.Detail),
@@ -390,9 +413,21 @@ func CreateOrder(db *mongo.Database, jwtSecret string) gin.HandlerFunc {
 					Longitude:    req.Customer.Longitude,
 				},
 				PaymentMethod: req.PaymentMethod.ID,
-				Status:        "pending",
+				Status:        OrderStatusPending,
 				StockRestored: false,
-				CreatedAt:     now,
+				StatusHistory: []models.OrderStatusHistoryEntry{
+					{
+						FromStatus: "",
+						ToStatus:   OrderStatusPending,
+						ActorID:    actorID,
+						ActorRole:  actorRole,
+						ActorName:  strings.TrimSpace(req.Customer.FullName),
+						Timestamp:  now,
+						Note:       "Sipariş oluşturuldu",
+					},
+				},
+				DeliveryCode: deliveryCodeObj,
+				CreatedAt:    now,
 			}
 
 			if _, err := db.Collection("orders").InsertOne(sessCtx, createdOrder); err != nil {
@@ -400,6 +435,9 @@ func CreateOrder(db *mongo.Database, jwtSecret string) gin.HandlerFunc {
 			}
 
 			responsePayload = buildCreateOrderResponse(createdOrder, false)
+			if guestTrackPlain != "" {
+				responsePayload["guestTrackingToken"] = guestTrackPlain
+			}
 
 			if idempotencyKey != "" {
 				_, err = db.Collection("idempotency_keys").UpdateOne(

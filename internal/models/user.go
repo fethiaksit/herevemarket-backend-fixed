@@ -30,8 +30,9 @@ type User struct {
 	Email        string               `bson:"email" json:"email"`
 	PasswordHash string               `bson:"passwordHash" json:"-"`
 	Name         string               `bson:"name" json:"name"`
-	Phone        string               `bson:"phone,omitempty" json:"phone,omitempty"`
-	Role         string               `bson:"role,omitempty" json:"role,omitempty"`
+	Phone         string               `bson:"phone,omitempty" json:"phone,omitempty"`
+	PhoneVerified bool                 `bson:"phoneVerified,omitempty" json:"phoneVerified,omitempty"`
+	Role          string               `bson:"role,omitempty" json:"role,omitempty"`
 	IsActive     *bool                `bson:"isActive,omitempty" json:"isActive,omitempty"`
 	Addresses    []Address            `bson:"addresses" json:"addresses"`
 	Favorites    []primitive.ObjectID `bson:"favorites,omitempty" json:"favorites,omitempty"`
