@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Her Eve Market Admin — Satış Raporları</title>
+  <link rel="icon" type="image/png" href="/public/admin/assets/favicon.png" />
+  <link rel="stylesheet" href="/public/admin/admin.css" />
+  <style>
+    .report-chart-bars {
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      min-height: 190px;
+      padding: 16px 8px 8px;
+      overflow-x: auto;
+      border-bottom: 1px solid var(--hm-border);
+    }
+    .report-bar-col {
+      min-width: 58px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .report-bar-fill {
+      width: 100%;
+      max-width: 42px;
+      background: var(--hm-primary);
+      border-radius: 6px 6px 0 0;
+      min-height: 4px;
+      transition: height 0.2s ease;
+    }
+    .report-bar-label {
+      font-size: 11px;
+      color: var(--hm-text-secondary);
+      text-align: center;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="hm-app-shell">
+    {{ template "hm_sidebar" . }}
+    <div class="hm-main-wrapper">
+      {{ template "hm_topbar" . }}
+
+      <main class="hm-content">
+        <div class="hm-page-header">
+          <div class="hm-page-header-info">
+            <h2>Satış ve Operasyon Raporları</h2>
+            <p>Gerçek veritabanı kayıtlarından üretilen günlük, haftalık ve aylık sipariş, kampanya, kupon ve kurye analizleri</p>
+          </div>
+          <div class="hm-page-actions">
+            <button type="button" id="exportCsvBtn" class="hm-btn hm-btn-sm">CSV Dışa Aktar ↓</button>
+          </div>
+        </div>
+
+        <section style="margin-bottom:16px;padding:12px 16px;border-radius:10px;border:1px solid var(--hm-border);background:var(--hm-surface);font-size:12.5px;">
+          <div id="accountingDisclaimer" class="muted">Yükleniyor...</div>
+          <div id="profitabilityDisclaimer" class="muted" style="margin-top:4px;"></div>
+        </section>
+
+        <section style="margin-bottom:16px;">
+          <div class="grid-two">
+            <div class="grid-two" style="margin:0;">
+              <div class="hm-field" style="margin:0;">
+                <label>Başlangıç Tarihi</label>
+                <input type="date" id="repFrom" />
+              </div>
+              <div class="hm-field" style="margin:0;">
+                <label>Bitiş Tarihi</label>
+                <input type="date" id="repTo" />
+              </div>
+            </div>
+            <div style="display:flex;gap:10px;align-items:flex-end;">
+              <div class="hm-field" style="margin:0;flex:1;">
+                <label>Zaman Kırılımı</label>
+                <select id="repGranularity">
+                  <option value="daily">Günlük Satışlar</option>
+                  <option value="weekly">Haftalık Satışlar</option>
+                  <option value="monthly">Aylık Satışlar</option>
+                </select>
+              </div>
+              <button type="button" id="applyReportFilterBtn">Filtrele</button>
+            </div>
+          </div>
+        </section>
+
+        <div class="hm-kpi-grid">
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Tamamlanan Sipariş Tutarı</span></div>
+            <div class="hm-kpi-value" id="kpiRepCompletedAmt" style="color:var(--hm-primary);">-</div>
+            <div class="muted" style="font-size:11.5px;" id="kpiRepCompletedCnt">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Açık / Hazırlanan Tutar</span></div>
+            <div class="hm-kpi-value" id="kpiRepOpenAmt" style="color:var(--hm-info);">-</div>
+            <div class="muted" style="font-size:11.5px;" id="kpiRepOpenCnt">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Ortalama Sepet Tutarı</span></div>
+            <div class="hm-kpi-value" id="kpiRepAvgBasket">-</div>
+            <div class="muted" style="font-size:11.5px;">Teslim edilen siparişler</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">İptal Edilen Siparişler</span></div>
+            <div class="hm-kpi-value" id="kpiRepCancelledCnt" style="color:var(--hm-error, #dc2626);">-</div>
+            <div class="muted" style="font-size:11.5px;" id="kpiRepCancelledAmt">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Kampanya İndirimi</span></div>
+            <div class="hm-kpi-value" id="kpiRepCampDisc">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Kupon İndirimi</span></div>
+            <div class="hm-kpi-value" id="kpiRepCouponDisc">-</div>
+          </div>
+        </div>
+
+        <section style="margin-top:16px;">
+          <h3 style="margin:0 0 8px;font-size:16px;">Dönemsel Tamamlanan Sipariş Tutarı Grafiği</h3>
+          <div id="seriesChartContainer" class="report-chart-bars"></div>
+        </section>
+
+        <div class="grid-two" style="margin-top:20px;">
+          <section>
+            <h3 style="margin:0 0 12px;font-size:16px;">En Çok Satan Ürünler</h3>
+            <div class="hm-table-container">
+              <table class="hm-table">
+                <thead>
+                  <tr><th>Ürün</th><th>Adet</th><th>Sipariş</th><th>Tutar</th></tr>
+                </thead>
+                <tbody id="topProductsBody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section>
+            <h3 style="margin:0 0 12px;font-size:16px;">Kategori Bazlı Satışlar</h3>
+            <div class="hm-table-container">
+              <table class="hm-table">
+                <thead>
+                  <tr><th>Kategori</th><th>Adet</th><th>Tutar</th></tr>
+                </thead>
+                <tbody id="categorySalesBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <div class="grid-two" style="margin-top:20px;">
+          <section>
+            <h3 style="margin:0 0 12px;font-size:16px;">Kampanya ve Kupon Performansı</h3>
+            <div class="hm-table-container">
+              <table class="hm-table">
+                <thead>
+                  <tr><th>Kampanya / Kupon</th><th>Tür</th><th>Kullanım</th><th>Toplam İndirim</th></tr>
+                </thead>
+                <tbody id="promoPerfBody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section>
+            <h3 style="margin:0 0 12px;font-size:16px;">Kurye Teslimat Performansı</h3>
+            <div class="hm-table-container">
+              <table class="hm-table">
+                <thead>
+                  <tr><th>Kurye</th><th>Teslim</th><th>Başarısız</th><th>Ort. Süre</th></tr>
+                </thead>
+                <tbody id="courierPerfBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="/public/admin/admin.js"></script>
+  <script src="/public/admin/reports.js"></script>
+</body>
+</html>

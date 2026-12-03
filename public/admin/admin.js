@@ -96,6 +96,10 @@
       urlStr.startsWith("/orders") ||
       urlStr.startsWith("/courier") ||
       urlStr.startsWith("/user") ||
+      urlStr.startsWith("/sliders") ||
+      urlStr.startsWith("/campaigns") ||
+      urlStr.startsWith("/coupons") ||
+      urlStr.startsWith("/pricing") ||
       urlStr.startsWith("/public") ||
       urlStr.startsWith("/health") ||
       urlStr.startsWith("/ready")
@@ -270,6 +274,31 @@
       return true;
     }
     return false;
+  }
+
+  async function apiFetch(url, options = {}) {
+    const opts = { ...options };
+    const isFormData = typeof FormData !== "undefined" && opts.body instanceof FormData;
+    const baseHdrs = isFormData ? authHeadersMultipart() : authHeaders();
+    opts.headers = {
+      ...baseHdrs,
+      ...(opts.headers || {}),
+    };
+    if (isFormData && opts.headers["Content-Type"]) {
+      delete opts.headers["Content-Type"];
+    }
+    const res = await window.fetch(url, opts);
+    if (handleUnauthorized(res)) {
+      throw new Error("Oturum süresi doldu, lütfen tekrar giriş yapın.");
+    }
+    const payload = await safeJson(res);
+    if (!res.ok) {
+      const errMsg =
+        (payload && (payload.message || payload.error)) ||
+        `İstek başarısız oldu (${res.status})`;
+      throw new Error(errMsg);
+    }
+    return payload;
   }
 
   function setText(id, text) {
@@ -589,6 +618,18 @@
         item.classList.add("active");
       } else if (key === "images" && pathname.endsWith("/admin/images")) {
         item.classList.add("active");
+      } else if (key === "sliders" && pathname.endsWith("/admin/sliders")) {
+        item.classList.add("active");
+      } else if (key === "campaigns" && pathname.endsWith("/admin/campaigns")) {
+        item.classList.add("active");
+      } else if (key === "notifications" && pathname.endsWith("/admin/notifications")) {
+        item.classList.add("active");
+      } else if (key === "coupons" && pathname.endsWith("/admin/coupons")) {
+        item.classList.add("active");
+      } else if (key === "customers" && pathname.endsWith("/admin/customers")) {
+        item.classList.add("active");
+      } else if (key === "reports" && pathname.endsWith("/admin/reports")) {
+        item.classList.add("active");
       } else if (pathname.endsWith("/admin/products")) {
         if (key === "stock" && viewParam === "stock") {
           item.classList.add("active");
@@ -647,6 +688,7 @@
   window.safeJson = safeJson;
   window.getId = getId;
   window.handleUnauthorized = handleUnauthorized;
+  window.apiFetch = apiFetch;
   window.setText = setText;
   window.logout = logout;
   window.showToast = showToast;

@@ -70,3 +70,7 @@ func AdminCouponsPage(c *gin.Context) {
 func AdminCustomersPage(c *gin.Context) {
 	c.HTML(200, "customers.html", adminPageData("Müşteriler", "CRM / Müşteri ve Grup Yönetimi"))
 }
+
+func AdminReportsPage(c *gin.Context) {
+	c.HTML(200, "reports.html", adminPageData("Satış Raporları", "Analitik / Satış, Kampanya ve Kurye Raporları"))
+}
