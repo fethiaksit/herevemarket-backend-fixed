@@ -94,6 +94,7 @@ func SetupRouter(db *mongo.Database, env config.Config) *gin.Engine {
 	r.GET("/admin/images", handlers.AdminImagesPage)
 	r.GET("/admin/couriers", handlers.AdminCouriersPage)
 	r.GET("/admin/deliveries", handlers.AdminDeliveriesPage)
+	r.GET("/admin/sliders", handlers.AdminSlidersPage)
 
 	authLimiter := middleware.NewIPRateLimiter(time.Minute, 20)
 	guestOrderLimiter := middleware.NewIPRateLimiter(time.Minute, 15)
@@ -128,6 +129,7 @@ func SetupRouter(db *mongo.Database, env config.Config) *gin.Engine {
 	r.GET("/products/:id", handlers.GetPublicProductByID(db))
 	r.GET("/categories", handlers.GetCategories(db))
 	r.GET("/delivery-zones", handlers.GetDeliveryZones())
+	r.GET("/sliders", handlers.GetPublicSliders(db))
 
 	// Order endpoints:
 	// - GET /orders is protected by UserAuth and returns only the authenticated user's own orders (never public)
@@ -199,6 +201,13 @@ func SetupRouter(db *mongo.Database, env config.Config) *gin.Engine {
 		admin.PATCH("/couriers/:id/status", handlers.AdminUpdateCourierStatus(db))
 		admin.GET("/couriers/:id/orders", handlers.AdminGetCourierOrders(db))
 		admin.GET("/deliveries", handlers.AdminListActiveDeliveries(db))
+
+		admin.GET("/sliders", handlers.AdminListSliders(db))
+		admin.POST("/sliders", handlers.AdminCreateSlider(db))
+		admin.PUT("/sliders/:id", handlers.AdminUpdateSlider(db))
+		admin.PATCH("/sliders/:id/status", handlers.AdminToggleSliderStatus(db))
+		admin.PATCH("/sliders/reorder", handlers.AdminReorderSliders(db))
+		admin.DELETE("/sliders/:id", handlers.AdminDeleteSlider(db))
 	}
 
 	// Courier Auth & Protected Delivery API Group (FAZ 03.2 / 03.3)
@@ -259,6 +268,12 @@ func main() {
 	}
 	if err := database.EnsureCourierIndexes(db); err != nil {
 		log.Printf("courier index warning: %v", err)
+	}
+	if err := database.EnsureMarketingIndexes(db); err != nil {
+		log.Printf("marketing index warning: %v", err)
+	}
+	if err := handlers.SeedDefaultSlidersIfEmpty(db); err != nil {
+		log.Printf("default slider seed warning: %v", err)
 	}
 
 	r := SetupRouter(db, config.AppEnv)

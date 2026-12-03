@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Her Eve Market Admin — Slider &amp; Banner</title>
+  <link rel="icon" type="image/png" href="/public/admin/assets/favicon.png" />
+  <link rel="stylesheet" href="/public/admin/admin.css" />
+  <style>
+    .slider-thumb-3x2 {
+      width: 144px;
+      aspect-ratio: 3 / 2;
+      object-fit: contain;
+      background: #14532d;
+      border-radius: 8px;
+      border: 1px solid var(--hm-border);
+      display: block;
+    }
+    .slider-live-preview {
+      width: 100%;
+      max-width: 480px;
+      aspect-ratio: 3 / 2;
+      background: #14532d;
+      border-radius: 12px;
+      border: 1px solid var(--hm-border);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+    }
+    .slider-live-preview img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+  </style>
+</head>
+<body>
+  <div class="hm-app-shell">
+    {{ template "hm_sidebar" . }}
+    <div class="hm-main-wrapper">
+      {{ template "hm_topbar" . }}
+
+      <main class="hm-content">
+        <div class="hm-page-header">
+          <div class="hm-page-header-info">
+            <h2>Slider &amp; Banner Yönetimi</h2>
+            <p>Mobil ana sayfa 3:2 (1536×1024) kampanya sliderlarını yeni build gerektirmeden yönetin</p>
+          </div>
+          <div class="hm-page-actions">
+            <span id="slidersUpdatedAt" class="muted">Yükleniyor...</span>
+            <button type="button" id="refreshSlidersBtn" class="small ghost">Yenile</button>
+          </div>
+        </div>
+
+        <div class="hm-kpi-grid">
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Toplam Slider</span></div>
+            <div class="hm-kpi-value" id="kpiSliderTotal">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Yayında</span></div>
+            <div class="hm-kpi-value" id="kpiSliderLive" style="color:var(--hm-primary);">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Zamanlanmış</span></div>
+            <div class="hm-kpi-value" id="kpiSliderScheduled" style="color:var(--hm-info);">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Pasif / Süresi Dolmuş</span></div>
+            <div class="hm-kpi-value" id="kpiSliderInactive" style="color:var(--hm-text-secondary);">-</div>
+          </div>
+        </div>
+
+        <section>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+            <h3 style="margin:0;font-size:16px;">Slider Listesi ve Sıralama</h3>
+            <span id="slidersStatus" class="muted"></span>
+          </div>
+          <div class="hm-table-container">
+            <table class="hm-table">
+              <thead>
+                <tr>
+                  <th>Sıra</th>
+                  <th>Ön İzleme (3:2)</th>
+                  <th>Başlık &amp; Yönlendirme</th>
+                  <th>Yayın Aralığı</th>
+                  <th>Durum</th>
+                  <th>İşlemler</th>
+                </tr>
+              </thead>
+              <tbody id="slidersTableBody">
+                <tr><td colspan="6" class="muted">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section style="margin-top:20px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+            <h3 id="sliderFormTitle" style="margin:0;font-size:16px;">Yeni Slider Ekle</h3>
+            <button type="button" id="resetSliderFormBtn" class="small ghost" style="display:none;">Yeni Ekleme Moduna Dön</button>
+          </div>
+
+          <div class="grid-two">
+            <form id="sliderForm">
+              <input type="hidden" name="id" id="sliderEditId" />
+              <div class="hm-field">
+                <label>Başlık *</label>
+                <input name="title" id="sliderTitle" placeholder="Örn: Haftanın Süper Fırsatları" required />
+              </div>
+              <div class="hm-field">
+                <label>Alt Başlık (Opsiyonel)</label>
+                <input name="subtitle" id="sliderSubtitle" placeholder="Örn: Seçili ürünlerde %25'e varan indirim" />
+              </div>
+              <div class="hm-field">
+                <label>Görsel Yükle (PNG/JPG/WEBP, önerilen 1536×1024, 3:2, maks 6 MB)</label>
+                <input type="file" name="image" id="sliderImageFile" accept="image/png,image/jpeg,image/webp" />
+              </div>
+              <div class="hm-field">
+                <label>Veya Mevcut Görsel Yolu</label>
+                <input name="imagePath" id="sliderImagePath" placeholder="uploads/sliders/slider9.png" />
+              </div>
+              <div class="grid-two">
+                <div class="hm-field">
+                  <label>Yönlendirme Türü</label>
+                  <select name="targetType" id="sliderTargetType">
+                    <option value="none">Yönlendirme Yok</option>
+                    <option value="campaign">Kampanya</option>
+                    <option value="category">Kategori</option>
+                    <option value="product">Ürün</option>
+                  </select>
+                </div>
+                <div class="hm-field">
+                  <label>İlgili Hedef (ID veya Kategori Adı)</label>
+                  <input name="targetId" id="sliderTargetId" placeholder="Opsiyonel ürün/kategori/kampanya ID" />
+                </div>
+              </div>
+              <div class="hm-field">
+                <label>Hedef Etiketi</label>
+                <input name="targetLabel" id="sliderTargetLabel" placeholder="Örn: Süt Ürünleri veya Haftanın Fırsatı" />
+              </div>
+              <div class="grid-two">
+                <div class="hm-field">
+                  <label>Yayın Başlangıç Tarihi</label>
+                  <input type="datetime-local" name="startsAt" id="sliderStartsAt" />
+                </div>
+                <div class="hm-field">
+                  <label>Yayın Bitiş Tarihi</label>
+                  <input type="datetime-local" name="endsAt" id="sliderEndsAt" />
+                </div>
+              </div>
+              <div class="grid-two">
+                <div class="hm-field">
+                  <label>Sıralama</label>
+                  <input type="number" name="sortOrder" id="sliderSortOrder" min="1" value="1" />
+                </div>
+                <div class="hm-field">
+                  <label>Aktiflik</label>
+                  <select name="isActive" id="sliderIsActive">
+                    <option value="true">Aktif</option>
+                    <option value="false">Pasif</option>
+                  </select>
+                </div>
+              </div>
+              <button type="submit" id="sliderSubmitBtn">Slider Kaydet</button>
+              <div id="sliderFormMessage" class="muted" style="margin-top:8px;"></div>
+            </form>
+
+            <div>
+              <h4 style="margin:0 0 10px;font-size:14px;">Canlı 3:2 Mobil Ön İzleme</h4>
+              <div class="slider-live-preview">
+                <img id="sliderLivePreviewImg" src="/public/uploads/sliders/slider9.png" alt="Slider Ön İzleme" />
+              </div>
+              <p class="muted" style="font-size:12.5px;line-height:1.5;">
+                Görseller mobil uygulamada <strong>1536×1024 (3:2)</strong> oranında kırpılmadan ve esnetilmeden
+                <code>contain</code> moduyla gösterilir. Admin panelinde yapılan tüm değişiklikler yeni uygulama derlemesi
+                gerektirmeden <code>GET /sliders</code> üzerinden anında yansır.
+              </p>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="/public/admin/admin.js"></script>
+  <script src="/public/admin/sliders.js"></script>
+</body>
+</html>

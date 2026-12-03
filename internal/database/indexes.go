@@ -244,3 +244,18 @@ func EnsureCourierIndexes(db *mongo.Database) error {
 
 	return nil
 }
+
+func EnsureMarketingIndexes(db *mongo.Database) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	sliderIdx := mongo.IndexModel{
+		Keys:    bson.D{{Key: "isActive", Value: 1}, {Key: "sortOrder", Value: 1}},
+		Options: options.Index().SetName("slider_active_sort_index"),
+	}
+	if _, err := db.Collection("sliders").Indexes().CreateOne(ctx, sliderIdx); err != nil {
+		log.Println("EnsureMarketingIndexes slider warning:", err)
+		return err
+	}
+	return nil
+}
