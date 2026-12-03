@@ -70,6 +70,8 @@ func SetupRouter(db *mongo.Database, env config.Config) *gin.Engine {
 		})
 	})
 
+	r.GET("/admin", handlers.AdminDashboardPage)
+	r.GET("/admin/dashboard", handlers.AdminDashboardPage)
 	r.GET("/admin/login", handlers.AdminLoginPage)
 	r.GET("/admin/categories", handlers.AdminCategoriesPage)
 	r.GET("/admin/products", handlers.AdminProductsPage)
@@ -108,6 +110,7 @@ func SetupRouter(db *mongo.Database, env config.Config) *gin.Engine {
 	r.GET("/products/campaigns", handlers.GetCampaignProducts(db))
 	r.GET("/products/:id", handlers.GetPublicProductByID(db))
 	r.GET("/categories", handlers.GetCategories(db))
+	r.GET("/delivery-zones", handlers.GetDeliveryZones())
 
 	// Order endpoints:
 	// - GET /orders is protected by UserAuth and returns only the authenticated user's own orders (never public)

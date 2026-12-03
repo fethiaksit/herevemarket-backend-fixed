@@ -1,35 +1,12 @@
 <!doctype html>
 <html lang="tr">
-
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Hereve Market Admin - Yapay Zeka Görsel Yönetimi</title>
-  <link rel="stylesheet" href="/public/admin/admin.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Her Eve Market Admin — Ürün Görselleri (AI)</title>
+  <link rel="icon" type="image/png" href="/public/admin/assets/favicon.png" />
+  <link rel="stylesheet" href="/public/admin/admin.css" />
   <style>
-    .stats-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-      gap: 12px;
-      margin-bottom: 18px;
-    }
-    .stat-card {
-      background: #fff;
-      border: 1px solid #e2e8f0;
-      border-radius: 10px;
-      padding: 14px;
-    }
-    .stat-label {
-      font-size: 12px;
-      color: #64748b;
-      font-weight: 600;
-    }
-    .stat-value {
-      font-size: 22px;
-      font-weight: 800;
-      color: #14532d;
-      margin-top: 4px;
-    }
     .toolbar-row {
       display: flex;
       flex-wrap: wrap;
@@ -39,24 +16,24 @@
       margin-bottom: 14px;
     }
     .progress-box {
-      background: #f0fdf4;
-      border: 1px solid #bbf7d0;
-      border-radius: 10px;
-      padding: 12px;
-      margin-bottom: 14px;
+      background: var(--hm-primary-soft);
+      border: 1px solid var(--hm-primary-light);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 16px;
       display: none;
     }
     .progress-bar-outer {
       height: 10px;
-      background: #dcfce7;
+      background: var(--hm-border);
       border-radius: 5px;
       overflow: hidden;
-      margin-top: 6px;
+      margin-top: 8px;
     }
     .progress-bar-inner {
       height: 100%;
       width: 0%;
-      background: #16a34a;
+      background: var(--hm-accent);
       transition: width 0.25s ease;
     }
     .thumb-pair {
@@ -68,21 +45,11 @@
       width: 56px;
       height: 56px;
       object-fit: contain;
-      border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      background: #fff;
+      border: 1px solid var(--hm-border);
+      border-radius: 10px;
+      background: #FFFFFF;
+      padding: 2px;
     }
-    .badge {
-      display: inline-block;
-      padding: 3px 8px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 700;
-    }
-    .badge-missing { background: #fef2f2; color: #dc2626; }
-    .badge-broken { background: #fffbeb; color: #d97706; }
-    .badge-review { background: #eff6ff; color: #2563eb; }
-    .badge-ok { background: #f0fdf4; color: #16a34a; }
     .action-group {
       display: flex;
       flex-wrap: wrap;
@@ -90,100 +57,101 @@
     }
   </style>
 </head>
-
 <body>
-  <header>
-    <div class="header-content">
-      <h1>Hereve Market – Admin Panel</h1>
-      <nav>
-        <a href="/admin/categories">Kategoriler</a>
-        <a href="/admin/products">Ürünler</a>
-        <a class="active" href="/admin/images">AI Görseller</a>
-        <a href="/admin/orders">Siparişler</a>
-        <button type="button" id="logoutButton">Çıkış</button>
-      </nav>
+  <div class="hm-app-shell">
+    {{ template "hm_sidebar" . }}
+    <div class="hm-main-wrapper">
+      {{ template "hm_topbar" . }}
+
+      <main class="hm-content">
+        <div class="hm-page-header">
+          <div class="hm-page-header-info">
+            <h2>Yapay Zeka Ürün Görseli Yönetimi</h2>
+            <p>Eksik veya bozuk ürün görsellerini denetleyin, AI görsel üretin ve onaylayın</p>
+          </div>
+          <div class="hm-page-actions">
+            <button type="button" id="btnRefreshAudit" class="small ghost">Yenile</button>
+          </div>
+        </div>
+
+        <div class="hm-kpi-grid">
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Toplam Ürün</span></div>
+            <div class="hm-kpi-value" id="statTotal">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Görseli Olmayan</span></div>
+            <div class="hm-kpi-value" id="statMissing" style="color:var(--hm-error);">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Bozuk Görselli</span></div>
+            <div class="hm-kpi-value" id="statBroken" style="color:var(--hm-warning);">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Üretilen AI Görsel</span></div>
+            <div class="hm-kpi-value" id="statGenerated">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Onay Bekleyen</span></div>
+            <div class="hm-kpi-value" id="statPendingReview" style="color:var(--hm-info);">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Tahmini / Gerçek Maliyet</span></div>
+            <div class="hm-kpi-value" id="statCost" style="font-size:18px;">$0.00 / $0.00</div>
+          </div>
+        </div>
+
+        <section>
+          <div class="progress-box" id="batchProgressBox">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong id="batchProgressTitle">Toplu Görsel Üretimi Çalışıyor...</strong>
+              <span id="batchProgressNumbers">0 / 0</span>
+            </div>
+            <div class="progress-bar-outer">
+              <div class="progress-bar-inner" id="batchProgressBar"></div>
+            </div>
+          </div>
+
+          <div class="toolbar-row">
+            <div style="display:flex;gap:10px;align-items:center;">
+              <label for="statusFilter" style="margin:0;white-space:nowrap;">Durum Filtresi:</label>
+              <select id="statusFilter" style="min-width:240px;">
+                <option value="all">Tüm Ürünler</option>
+                <option value="missing">Görseli Olmayan Ürünler</option>
+                <option value="broken">Bozuk Görselli Ürünler</option>
+                <option value="pending_review">Onay Bekleyen AI Görseller</option>
+                <option value="ai_generated">AI ile Üretilenler</option>
+              </select>
+            </div>
+
+            <div class="action-group">
+              <button type="button" id="btnBatchGenerate" class="small">Seçili Listedeki Eksik Görselleri AI ile Üret</button>
+              <button type="button" id="btnRetryFailed" class="small secondary" style="display:none;">Başarısız İşlemleri Yeniden Dene</button>
+            </div>
+          </div>
+
+          <div id="aiStatusMessage" class="muted" style="margin-bottom:12px;"></div>
+
+          <div class="hm-table-container">
+            <table class="hm-table" id="aiImagesTable">
+              <thead>
+                <tr>
+                  <th>Ürün &amp; Barkod</th>
+                  <th>Marka / Kategori</th>
+                  <th>Durum &amp; Mod</th>
+                  <th>Mevcut / AI Önizleme</th>
+                  <th>İşlemler</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
     </div>
-  </header>
-
-  <main>
-    <section>
-      <h2 class="page-title">Yapay Zeka Destekli Ürün Görseli Yönetimi</h2>
-
-      <div class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-label">Toplam Ürün</div>
-          <div class="stat-value" id="statTotal">-</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Görseli Olmayan</div>
-          <div class="stat-value" id="statMissing" style="color:#dc2626;">-</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Bozuk Görselli</div>
-          <div class="stat-value" id="statBroken" style="color:#d97706;">-</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Üretilen AI Görsel</div>
-          <div class="stat-value" id="statGenerated">-</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Onay Bekleyen</div>
-          <div class="stat-value" id="statPendingReview" style="color:#2563eb;">-</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Tahmini / Gerçekleşen Maliyet</div>
-          <div class="stat-value" id="statCost" style="font-size:16px;">$0.00 / $0.00</div>
-        </div>
-      </div>
-
-      <div class="progress-box" id="batchProgressBox">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <strong id="batchProgressTitle">Toplu Görsel Üretimi Çalışıyor...</strong>
-          <span id="batchProgressNumbers">0 / 0</span>
-        </div>
-        <div class="progress-bar-outer">
-          <div class="progress-bar-inner" id="batchProgressBar"></div>
-        </div>
-      </div>
-
-      <div class="toolbar-row">
-        <div style="display:flex;gap:8px;align-items:center;">
-          <label for="statusFilter" style="margin:0;">Durum:</label>
-          <select id="statusFilter">
-            <option value="missing">Görseli Olmayan Ürünler</option>
-            <option value="broken">Bozuk Görselli Ürünler</option>
-            <option value="pending_review">Onay Bekleyen AI Görseller</option>
-            <option value="ai_generated">AI ile Üretilenler</option>
-            <option value="all">Tüm Ürünler</option>
-          </select>
-        </div>
-
-        <div class="action-group">
-          <button type="button" id="btnBatchGenerate">Seçili Listedeki Eksik Görselleri AI ile Üret</button>
-          <button type="button" id="btnRetryFailed" class="secondary" style="display:none;">Başarısız İşlemleri Yeniden Dene</button>
-          <button type="button" id="btnRefreshAudit" class="small">Yenile</button>
-        </div>
-      </div>
-
-      <div id="aiStatusMessage" class="muted" style="margin-bottom:10px;"></div>
-
-      <table class="table" id="aiImagesTable">
-        <thead>
-          <tr>
-            <th>Ürün & Barkod</th>
-            <th>Marka / Kategori</th>
-            <th>Durum & Mod</th>
-            <th>Mevcut / AI Önizleme</th>
-            <th>İşlemler</th>
-          </tr>
-        </thead>
-        <tbody></tbody>
-      </table>
-    </section>
-  </main>
+  </div>
 
   <script src="/public/admin/admin.js"></script>
   <script src="/public/admin/images.js"></script>
 </body>
-
 </html>

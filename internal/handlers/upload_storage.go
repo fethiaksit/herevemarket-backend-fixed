@@ -10,6 +10,19 @@ import (
 
 const publicRootDir = "/app/public"
 
+func resolveUploadRootDir() string {
+	if _, err := os.Stat(publicRootDir); err == nil {
+		return publicRootDir
+	}
+	if _, err := os.Stat("./public"); err == nil {
+		return "./public"
+	}
+	if _, err := os.Stat("../../public"); err == nil {
+		return "../../public"
+	}
+	return "./public"
+}
+
 func safeDeleteUpload(relPath string) error {
 	trimmed := strings.TrimSpace(relPath)
 	if trimmed == "" {
@@ -23,7 +36,7 @@ func safeDeleteUpload(relPath string) error {
 		return fmt.Errorf("refusing to delete non-upload path: %s", relPath)
 	}
 
-	cleanBase := filepath.Clean(publicRootDir)
+	cleanBase := filepath.Clean(resolveUploadRootDir())
 	targetPath := filepath.Join(cleanBase, filepath.FromSlash(cleanRel))
 	cleanTarget := filepath.Clean(targetPath)
 	if cleanTarget != cleanBase && !strings.HasPrefix(cleanTarget, cleanBase+string(os.PathSeparator)) {

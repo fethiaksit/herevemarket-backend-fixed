@@ -1,0 +1,5 @@
+# Local runtime uploads & OS metadata
+public/uploads/
+.env
+.DS_Store
+._*

@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Her Eve Market Admin — Kontrol Paneli</title>
+  <link rel="icon" type="image/png" href="/public/admin/assets/favicon.png" />
+  <link rel="stylesheet" href="/public/admin/admin.css" />
+  <style>
+    .hm-quick-actions {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+    }
+    .hm-quick-link {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 16px;
+      border-radius: var(--hm-radius-sm);
+      border: 1px solid var(--hm-border);
+      background: var(--hm-surface);
+      color: var(--hm-text);
+      text-decoration: none;
+      font-weight: 700;
+      transition: all var(--hm-transition);
+    }
+    .hm-quick-link:hover {
+      border-color: var(--hm-primary);
+      background: var(--hm-primary-soft);
+      transform: translateY(-1px);
+    }
+    .hm-quick-link-sub {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--hm-text-secondary);
+      margin-top: 2px;
+    }
+    .hm-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .hm-section-head h3 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 800;
+    }
+    .hm-low-stock-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .hm-low-stock-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      border: 1px solid var(--hm-border-light);
+      border-radius: 12px;
+      background: var(--hm-surface-hover);
+    }
+  </style>
+</head>
+<body>
+  <div class="hm-app-shell">
+    {{ template "hm_sidebar" . }}
+    <div class="hm-main-wrapper">
+      {{ template "hm_topbar" . }}
+
+      <main class="hm-content">
+        <div class="hm-page-header">
+          <div class="hm-page-header-info">
+            <h2>Genel Bakış</h2>
+            <p>Katalog, sipariş, stok ve görsel operasyonlarının anlık özeti</p>
+          </div>
+          <div class="hm-page-actions">
+            <span id="dashUpdatedAt" class="muted">Yükleniyor...</span>
+            <button type="button" id="dashRefreshBtn" class="small ghost">Verileri Yenile</button>
+            <a href="/admin/products" class="hm-btn hm-btn-sm">+ Yeni Ürün</a>
+          </div>
+        </div>
+
+        <div class="hm-kpi-grid">
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top">
+              <span class="hm-kpi-label">Toplam Ürün</span>
+              <span class="hm-kpi-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+              </span>
+            </div>
+            <div class="hm-kpi-value" id="kpiTotalProducts">-</div>
+            <div class="hm-kpi-meta" id="kpiProductsMeta">Aktif ve kampanyalı ürünler</div>
+          </div>
+
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top">
+              <span class="hm-kpi-label">Kategoriler</span>
+              <span class="hm-kpi-icon is-info">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/></svg>
+              </span>
+            </div>
+            <div class="hm-kpi-value" id="kpiTotalCategories">-</div>
+            <div class="hm-kpi-meta" id="kpiCategoriesMeta">Aktif katalog kategorileri</div>
+          </div>
+
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top">
+              <span class="hm-kpi-label">Toplam Sipariş</span>
+              <span class="hm-kpi-icon is-warning">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/></svg>
+              </span>
+            </div>
+            <div class="hm-kpi-value" id="kpiTotalOrders">-</div>
+            <div class="hm-kpi-meta" id="kpiOrdersMeta">Bekleyen sipariş bilgisi</div>
+          </div>
+
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top">
+              <span class="hm-kpi-label">Sipariş Hacmi (Son Kayıtlar)</span>
+              <span class="hm-kpi-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+              </span>
+            </div>
+            <div class="hm-kpi-value" id="kpiRevenue">-</div>
+            <div class="hm-kpi-meta" id="kpiRevenueMeta">İptal edilmemiş sipariş toplamı</div>
+          </div>
+
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top">
+              <span class="hm-kpi-label">Kritik Stok</span>
+              <span class="hm-kpi-icon is-error">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              </span>
+            </div>
+            <div class="hm-kpi-value" id="kpiLowStock">-</div>
+            <div class="hm-kpi-meta" id="kpiLowStockMeta">Stok ≤ 5 olan ürünler</div>
+          </div>
+
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top">
+              <span class="hm-kpi-label">Eksik / Bozuk Görsel</span>
+              <span class="hm-kpi-icon is-info">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+              </span>
+            </div>
+            <div class="hm-kpi-value" id="kpiImageIssues">-</div>
+            <div class="hm-kpi-meta" id="kpiImageMeta">AI görsel denetim durumu</div>
+          </div>
+        </div>
+
+        <section>
+          <div class="hm-section-head">
+            <h3>Hızlı Erişim</h3>
+            <span class="muted">Aktif yönetim modülleri</span>
+          </div>
+          <div class="hm-quick-actions">
+            <a href="/admin/orders" class="hm-quick-link">
+              <span class="hm-kpi-icon is-warning">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/></svg>
+              </span>
+              <div>
+                Siparişleri Yönet
+                <span class="hm-quick-link-sub">Durum, adres ve GPS koordinatları</span>
+              </div>
+            </a>
+            <a href="/admin/products" class="hm-quick-link">
+              <span class="hm-kpi-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+              </span>
+              <div>
+                Ürün Kataloğu
+                <span class="hm-quick-link-sub">Ekle, düzenle, fiyat &amp; stok güncelle</span>
+              </div>
+            </a>
+            <a href="/admin/categories" class="hm-quick-link">
+              <span class="hm-kpi-icon is-info">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/></svg>
+              </span>
+              <div>
+                Kategoriler
+                <span class="hm-quick-link-sub">Kategori kartları ve aktiflik</span>
+              </div>
+            </a>
+            <a href="/admin/images" class="hm-quick-link">
+              <span class="hm-kpi-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+              </span>
+              <div>
+                AI Ürün Görselleri
+                <span class="hm-quick-link-sub">Görsel denetimi ve üretim</span>
+              </div>
+            </a>
+          </div>
+        </section>
+
+        <div class="grid-two">
+          <section>
+            <div class="hm-section-head">
+              <h3>Son Siparişler</h3>
+              <a href="/admin/orders" class="hm-btn hm-btn-sm hm-btn-ghost">Tüm Siparişler →</a>
+            </div>
+            <div class="hm-table-container">
+              <table class="hm-table">
+                <thead>
+                  <tr>
+                    <th>Sipariş</th>
+                    <th>Teslimat / Konum</th>
+                    <th>Tutar</th>
+                    <th>Durum</th>
+                  </tr>
+                </thead>
+                <tbody id="dashRecentOrdersBody">
+                  <tr><td colspan="4" class="muted">Yükleniyor...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section>
+            <div class="hm-section-head">
+              <h3>Kritik Stok &amp; Öne Çıkan Ürünler</h3>
+              <a href="/admin/products?view=stock" class="hm-btn hm-btn-sm hm-btn-ghost">Stokları Yönet →</a>
+            </div>
+            <div id="dashLowStockList" class="hm-low-stock-list">
+              <div class="muted">Yükleniyor...</div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="/public/admin/admin.js"></script>
+  <script src="/public/admin/dashboard.js"></script>
+</body>
+</html>

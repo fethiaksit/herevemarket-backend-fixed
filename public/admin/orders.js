@@ -132,6 +132,20 @@ function orderActions(orderId, currentStatus) {
   return wrap;
 }
 
+function hasCoordinates(address) {
+  if (!address || typeof address !== "object") return false;
+  const lat = Number(address.latitude);
+  const lon = Number(address.longitude);
+  return Number.isFinite(lat) && Number.isFinite(lon) && (lat !== 0 || lon !== 0);
+}
+
+function formatAddressCompact(address) {
+  if (!address || typeof address !== "object") return "";
+  const parts = [address.neighborhood, address.district, address.city].filter(Boolean);
+  if (parts.length > 0) return parts.join(", ");
+  return address.title || "";
+}
+
 function renderTable(orders) {
   const tbody = document.getElementById("ordersTableBody");
   if (!tbody) return;
@@ -142,19 +156,35 @@ function renderTable(orders) {
     const orderId = getId(order);
     row.dataset.orderId = orderId || "";
 
-    const cells = [
-      formatDateTime(order.createdAt),
-      order.orderCode || "-",
-      order.userPhone || "-",
-      formatCurrency(order.totalPrice),
-      getPaymentLabel(order.paymentMethod),
-    ];
+    const esc = window.HM_ADMIN ? HM_ADMIN.escapeHtml : (s) => String(s ?? "");
+    const locSummary = formatAddressCompact(order.address);
+    const gpsPill = hasCoordinates(order.address)
+      ? ' <span class="hm-badge hm-badge-info" style="font-size:10px;padding:2px 6px;">GPS</span>'
+      : "";
 
-    cells.forEach((value) => {
-      const cell = document.createElement("td");
-      cell.textContent = value;
-      row.appendChild(cell);
-    });
+    const dateCell = document.createElement("td");
+    dateCell.textContent = formatDateTime(order.createdAt);
+    row.appendChild(dateCell);
+
+    const codeCell = document.createElement("td");
+    codeCell.innerHTML = `<strong>${esc(order.orderCode || "-")}</strong>`;
+    row.appendChild(codeCell);
+
+    const phoneCell = document.createElement("td");
+    phoneCell.innerHTML = `<div>${esc(order.userPhone || "-")}</div>${
+      locSummary || gpsPill
+        ? `<div class="muted" style="font-size:12px;">${esc(locSummary)}${gpsPill}</div>`
+        : ""
+    }`;
+    row.appendChild(phoneCell);
+
+    const totalCell = document.createElement("td");
+    totalCell.innerHTML = `<strong>${esc(formatCurrency(order.totalPrice))}</strong>`;
+    row.appendChild(totalCell);
+
+    const paymentCell = document.createElement("td");
+    paymentCell.textContent = getPaymentLabel(order.paymentMethod);
+    row.appendChild(paymentCell);
 
     const statusCell = document.createElement("td");
     const statusBadge = document.createElement("span");
@@ -246,16 +276,39 @@ function renderAddressDetail(address) {
     return '<p><strong>Adres:</strong> —</p>';
   }
 
-  const title = address.title || "-";
-  const fullText = address.fullText || "-";
-  const note = address.note || "-";
+  const esc = window.HM_ADMIN ? HM_ADMIN.escapeHtml : (s) => String(s ?? "");
+  const title = esc(address.title || "-");
+  const fullText = esc(address.fullText || "-");
+  const note = esc(address.note || "-");
+
+  const structuredParts = [address.city, address.district, address.neighborhood].filter(Boolean);
+  const structuredLine = structuredParts.length
+    ? `<p><strong>İl / İlçe / Mahalle:</strong> ${esc(structuredParts.join(" / "))}</p>`
+    : "";
+
+  let coordsLine = `<p class="muted"><strong>GPS Koordinatı:</strong> Belirtilmedi (manuel / eski adres)</p>`;
+  if (hasCoordinates(address)) {
+    const lat = Number(address.latitude).toFixed(6);
+    const lon = Number(address.longitude).toFixed(6);
+    const osmUrl = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=17/${lat}/${lon}`;
+    coordsLine = `
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:8px;">
+        <span class="hm-badge hm-badge-info">GPS: ${lat}, ${lon}</span>
+        <a href="${osmUrl}" target="_blank" rel="noopener noreferrer" class="hm-btn hm-btn-sm hm-btn-ghost">
+          OpenStreetMap'te Konumu Aç ↗
+        </a>
+      </div>
+    `;
+  }
 
   return `
     <div class="hm-order-address">
-      <h4>Adres</h4>
+      <h4>Teslimat Adresi &amp; Konum</h4>
       <p><strong>Adres Başlığı:</strong> ${title}</p>
+      ${structuredLine}
       <p class="hm-order-address-text"><strong>Açık Adres:</strong> ${fullText}</p>
       <p><strong>Adres Notu:</strong> ${note}</p>
+      ${coordsLine}
     </div>
   `;
 }
@@ -334,6 +387,7 @@ async function updateOrderStatus(orderId, status) {
   }
 
   setText("ordersStatus", "Durum güncellendi.");
+  if (typeof showToast === "function") showToast("Sipariş durumu güncellendi.", "success");
   await fetchOrders(true);
 }
 
@@ -349,9 +403,11 @@ async function deleteOrder(orderId) {
   if (handleUnauthorized(res)) return;
   if (!res.ok) {
     setText("ordersStatus", "Siparişler alınamadı. Lütfen tekrar deneyin.");
+    if (typeof showToast === "function") showToast("Sipariş silinemedi.", "error");
     return;
   }
 
+  if (typeof showToast === "function") showToast("Sipariş silindi.", "info");
   await fetchOrders(true);
 }
 

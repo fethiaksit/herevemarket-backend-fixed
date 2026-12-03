@@ -112,14 +112,16 @@ type adminOrderResponse struct {
 }
 
 type adminOrderAddress struct {
-	Title        string `json:"title,omitempty"`
-	Name         string `json:"name,omitempty"`
-	Phone        string `json:"phone,omitempty"`
-	City         string `json:"city,omitempty"`
-	District     string `json:"district,omitempty"`
-	Neighborhood string `json:"neighborhood,omitempty"`
-	FullText     string `json:"fullText,omitempty"`
-	Note         string `json:"note,omitempty"`
+	Title        string   `json:"title,omitempty"`
+	Name         string   `json:"name,omitempty"`
+	Phone        string   `json:"phone,omitempty"`
+	City         string   `json:"city,omitempty"`
+	District     string   `json:"district,omitempty"`
+	Neighborhood string   `json:"neighborhood,omitempty"`
+	FullText     string   `json:"fullText,omitempty"`
+	Note         string   `json:"note,omitempty"`
+	Latitude     *float64 `json:"latitude,omitempty"`
+	Longitude    *float64 `json:"longitude,omitempty"`
 }
 
 type userPhoneRecord struct {
@@ -357,6 +359,7 @@ func AdminGetOrders(db *mongo.Database) gin.HandlerFunc {
 		}
 
 		attachUserPhones(ctx, db, orders)
+		attachAddresses(ctx, db, orders)
 		enrichAdminOrders(orders)
 
 		totalPages := int64(0)
@@ -567,11 +570,16 @@ func buildAdminOrderAddress(order adminOrderResponse, userMap map[primitive.Obje
 
 	if order.Customer.Title != "" || order.Customer.Detail != "" || order.Customer.Note != "" {
 		return &adminOrderAddress{
-			Title:    order.Customer.Title,
-			Name:     firstNonEmpty(order.Customer.FullName, user.Name),
-			Phone:    firstNonEmpty(order.Customer.Phone, order.UserPhone, user.Phone),
-			FullText: order.Customer.Detail,
-			Note:     order.Customer.Note,
+			Title:        order.Customer.Title,
+			Name:         firstNonEmpty(order.Customer.FullName, user.Name),
+			Phone:        firstNonEmpty(order.Customer.Phone, order.UserPhone, user.Phone),
+			City:         order.Customer.City,
+			District:     order.Customer.District,
+			Neighborhood: order.Customer.Neighborhood,
+			FullText:     order.Customer.Detail,
+			Note:         order.Customer.Note,
+			Latitude:     order.Customer.Latitude,
+			Longitude:    order.Customer.Longitude,
 		}
 	}
 
@@ -580,11 +588,16 @@ func buildAdminOrderAddress(order adminOrderResponse, userMap map[primitive.Obje
 			continue
 		}
 		return &adminOrderAddress{
-			Title:    addr.Title,
-			Name:     user.Name,
-			Phone:    firstNonEmpty(order.UserPhone, user.Phone),
-			FullText: addr.Detail,
-			Note:     addr.Note,
+			Title:        addr.Title,
+			Name:         user.Name,
+			Phone:        firstNonEmpty(order.UserPhone, user.Phone),
+			City:         addr.City,
+			District:     addr.District,
+			Neighborhood: addr.Neighborhood,
+			FullText:     addr.Detail,
+			Note:         addr.Note,
+			Latitude:     addr.Latitude,
+			Longitude:    addr.Longitude,
 		}
 	}
 

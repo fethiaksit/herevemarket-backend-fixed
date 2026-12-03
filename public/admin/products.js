@@ -180,7 +180,7 @@ function bindSaleToggle(formEl) {
 
 // ---------- Categories ----------
 async function fetchCategoriesPublic() {
-  const url = isDev ? "/categories" : "https://api.herevemarket.com/categories";
+  const url = "/categories";
 
   try {
     const res = await fetch(url, { cache: "no-store" });
@@ -323,6 +323,30 @@ function renderPagination() {
   container.appendChild(limitWrap);
 }
 
+function getActiveViewMode() {
+  return (new URLSearchParams(window.location.search).get("view") || "").toLowerCase();
+}
+
+function updateViewBanner() {
+  const banner = el("productViewBanner");
+  const textEl = el("productViewBannerText");
+  if (!banner || !textEl) return;
+
+  const mode = getActiveViewMode();
+  if (mode === "stock") {
+    banner.style.display = "flex";
+    textEl.textContent = "Stok Görünümü: Düşük ve tükenen stoklu ürünler en üstte vurgulanır.";
+  } else if (mode === "pricing") {
+    banner.style.display = "flex";
+    textEl.textContent = "Fiyat & İndirim Görünümü: İndirimli ürünler ve güncel TRY fiyatları vurgulanır.";
+  } else if (mode === "campaigns") {
+    banner.style.display = "flex";
+    textEl.textContent = "Kampanya Görünümü: Kampanyalı ürünler öne çıkarılır.";
+  } else {
+    banner.style.display = "none";
+  }
+}
+
 function renderProductsTable(data) {
   const tbody = document.querySelector("#productList tbody");
   if (!tbody) return;
@@ -337,17 +361,79 @@ function renderProductsTable(data) {
     return;
   }
 
-  data.forEach((p) => {
+  const viewMode = getActiveViewMode();
+  let rows = [...data];
+  if (viewMode === "stock") {
+    rows.sort((a, b) => (Number(a.stock) || 0) - (Number(b.stock) || 0));
+  } else if (viewMode === "campaigns") {
+    rows = rows.filter((p) => parseBooleanValue(p.isCampaign));
+    if (rows.length === 0) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td class="muted" colspan="6">Bu sayfada kampanyalı ürün bulunamadı.</td>`;
+      tbody.appendChild(tr);
+      return;
+    }
+  } else if (viewMode === "pricing") {
+    rows.sort((a, b) => (parseBooleanValue(b.saleEnabled) ? 1 : 0) - (parseBooleanValue(a.saleEnabled) ? 1 : 0));
+  }
+
+  const fallbackImg = window.HM_ADMIN
+    ? HM_ADMIN.resolveAppUrl("/public/admin/assets/logo.png")
+    : "/public/admin/assets/logo.png";
+
+  rows.forEach((p) => {
     const tr = document.createElement("tr");
     const productId = getId(p);
+    const esc = window.HM_ADMIN ? HM_ADMIN.escapeHtml : (s) => String(s ?? "");
+    const fmt = window.HM_ADMIN ? HM_ADMIN.formatTRY : (v) => `${Number(v || 0).toFixed(2)} ₺`;
+
+    const imgSrc = p.imagePath
+      ? (window.HM_ADMIN ? HM_ADMIN.resolvePublicAssetUrl(p.imagePath) : "/public/" + String(p.imagePath).replace(/^\/+/, ""))
+      : fallbackImg;
+
+    const cats = normalizeCategoryValues(p.category).join(", ");
+    const subParts = [p.brand, cats].filter(Boolean).join(" • ");
+
+    const priceNum = Number(p.price);
+    const saleOn = parseBooleanValue(p.saleEnabled) && Number(p.salePrice) > 0;
+    const priceHtml = saleOn
+      ? `<div><strong>${fmt(p.salePrice)}</strong> <span class="hm-badge hm-badge-success" style="font-size:10px;padding:2px 6px;">İndirim</span></div><div class="hm-product-sub" style="text-decoration:line-through;">${fmt(priceNum)}</div>`
+      : `<strong>${Number.isFinite(priceNum) ? fmt(priceNum) : "-"}</strong>`;
+
+    const stockNum = Number(p.stock);
+    let stockBadge = `<span class="hm-badge hm-badge-neutral">-</span>`;
+    if (Number.isFinite(stockNum)) {
+      if (stockNum <= 0) {
+        stockBadge = `<span class="hm-badge hm-badge-error">Tükendi (0)</span>`;
+      } else if (stockNum <= 5) {
+        stockBadge = `<span class="hm-badge hm-badge-warning">${stockNum} adet (Kritik)</span>`;
+      } else {
+        stockBadge = `<span class="hm-badge hm-badge-success">${stockNum} adet</span>`;
+      }
+    }
+
+    const activeBadge = parseBooleanValue(p.isActive)
+      ? `<span class="hm-badge hm-badge-success">Aktif</span>`
+      : `<span class="hm-badge hm-badge-neutral">Pasif</span>`;
+    const campaignBadge = parseBooleanValue(p.isCampaign)
+      ? ` <span class="hm-badge hm-badge-info">Kampanya</span>`
+      : "";
 
     tr.innerHTML = `
-      <td>${p.name || "-"}</td>
-      <td>${p.brand || "-"}</td>
-      <td>${p.barcode || "-"}</td>
-      <td>${Number.isFinite(Number(p.stock)) ? Number(p.stock) : "-"}</td>
-      <td>${parseBooleanValue(p.isCampaign) ? "Evet" : "Hayır"}</td>
-      <td><button type="button" class="small" data-product-id="${productId || ""}">Düzenle</button></td>
+      <td>
+        <div class="hm-product-cell">
+          <img class="hm-product-thumb" src="${imgSrc}" alt="${esc(p.name || "Ürün")}" loading="lazy" onerror="this.src='${fallbackImg}'" />
+          <div>
+            <div class="hm-product-title">${esc(p.name || "-")}</div>
+            <div class="hm-product-sub">${esc(subParts || "Kategori belirtilmedi")}</div>
+          </div>
+        </div>
+      </td>
+      <td>${priceHtml}</td>
+      <td><span class="muted">${esc(p.barcode || "-")}</span></td>
+      <td>${stockBadge}</td>
+      <td>${activeBadge}${campaignBadge}</td>
+      <td><button type="button" class="small ghost" data-product-id="${productId || ""}">Düzenle</button></td>
     `;
 
     tr.querySelector("button").onclick = () => openEditProductModal(productId);
@@ -534,11 +620,20 @@ async function openEditProductModal(productId) {
   const form = el("editProduct");
   if (!form) return;
 
+  const emptyState = el("editEmptyState");
+  if (emptyState) emptyState.style.display = "none";
+  const badge = el("editSelectedBadge");
+  if (badge) {
+    badge.className = "hm-badge hm-badge-info";
+    badge.textContent = "Düzenleniyor";
+  }
+
   form.style.display = "grid";
   const deleteButton = el("deleteProduct");
   if (deleteButton) deleteButton.disabled = true;
 
   await loadProductForEdit(id);
+  el("editProductCard")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
 async function loadProductForEdit(productId) {
@@ -624,10 +719,18 @@ async function handleDeleteProduct(product) {
     selectedProduct = null;
     currentEditProductId = "";
     el("editProduct").style.display = "none";
+    const emptyState = el("editEmptyState");
+    if (emptyState) emptyState.style.display = "block";
+    const badge = el("editSelectedBadge");
+    if (badge) {
+      badge.className = "hm-badge hm-badge-neutral";
+      badge.textContent = "Seçim Bekleniyor";
+    }
   }
 
   renderProductsTable(currentProducts);
   setStatus("Ürün silindi");
+  if (typeof showToast === "function") showToast("Ürün başarıyla silindi.", "info");
 
   const nextPage = currentProducts.length === 0 && currentPage > 1 ? currentPage - 1 : currentPage;
   await loadProducts(nextPage);
@@ -710,6 +813,7 @@ el("addProduct")?.addEventListener("submit", async function (event) {
   formEl.reset();
   resetSaleFields(formEl);
   fillCategorySelect(el("addProductCategorySelect"), cachedCategories, []);
+  if (typeof showToast === "function") showToast("Yeni ürün kataloğa eklendi.", "success");
   await loadProducts(currentPage);
 });
 
@@ -788,6 +892,7 @@ el("editProduct")?.addEventListener("submit", async function (event) {
     return;
   }
 
+  if (typeof showToast === "function") showToast("Ürün bilgileri güncellendi.", "success");
   await loadProducts(currentPage);
 });
 
@@ -820,6 +925,7 @@ async function init() {
   bindSaleToggle(el("addProduct"));
   bindSaleToggle(el("editProduct"));
 
+  updateViewBanner();
   await loadCategories();
   await loadProducts(1);
 }

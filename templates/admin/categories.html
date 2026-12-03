@@ -1,153 +1,253 @@
 <!doctype html>
 <html lang="tr">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Hereve Market Admin - Kategoriler</title>
-  <link rel="stylesheet" href="/public/admin/admin.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Her Eve Market Admin — Kategoriler</title>
+  <link rel="icon" type="image/png" href="/public/admin/assets/favicon.png" />
+  <link rel="stylesheet" href="/public/admin/admin.css" />
+  <style>
+    .hm-inline-form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .hm-inline-form input {
+      flex: 1;
+      min-width: 240px;
+    }
+    .hm-cat-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    .hm-cat-title {
+      font-weight: 800;
+      font-size: 14.5px;
+      color: var(--hm-text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  </style>
 </head>
 <body>
-<header>
-  <div class="header-content">
-    <h1>Hereve Market – Admin Panel</h1>
-    <nav>
-      <a class="active" href="/admin/categories">Kategoriler</a>
-      <a href="/admin/products">Ürünler</a>
-      <a href="/admin/images">AI Görseller</a>
-      <a href="/admin/orders">Siparişler</a>
-      <button type="button" id="logoutButton">Çıkış</button>
-    </nav>
+  <div class="hm-app-shell">
+    {{ template "hm_sidebar" . }}
+    <div class="hm-main-wrapper">
+      {{ template "hm_topbar" . }}
+
+      <main class="hm-content">
+        <div class="hm-page-header">
+          <div class="hm-page-header-info">
+            <h2>Kategori Yönetimi</h2>
+            <p>Mobil uygulama ile uyumlu market kategorilerini ekleyin, düzenleyin veya pasifleştirin</p>
+          </div>
+          <div class="hm-page-actions">
+            <span id="categoryCountBadge" class="hm-badge hm-badge-neutral">- kategori</span>
+          </div>
+        </div>
+
+        <section>
+          <h3 style="margin:0 0 12px; font-size:16px;">Yeni Kategori Ekle</h3>
+          <form id="addCategory" class="hm-inline-form">
+            <input name="name" placeholder="Örn: Süt Ürünleri, Kahvaltılık, İçecek..." required />
+            <button type="submit">+ Kategori Ekle</button>
+          </form>
+        </section>
+
+        <section>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+            <h3 style="margin:0;font-size:16px;">Kategori Listesi</h3>
+            <span class="muted">Düzenlemek için bir kategori kartına tıklayın</span>
+          </div>
+          <div id="categoryList" class="hm-category-grid"></div>
+
+          <form id="editCategory" class="stacked" style="display:none; margin-top:20px; padding-top:18px; border-top:1px solid var(--hm-border);">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+              <div>
+                <strong>Seçilen kategori:</strong> <span id="catName">-</span>
+                <span id="catId" class="muted"></span>
+              </div>
+              <button type="button" id="closeEditCategory" class="small ghost">Kapat</button>
+            </div>
+            <div class="hm-field">
+              <label for="editCatNameInput">Kategori Adı</label>
+              <input id="editCatNameInput" name="name" placeholder="Yeni ad" required />
+            </div>
+            <label class="hm-checkbox-row"><input type="checkbox" name="isActive" /> Aktif Kategori</label>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;">
+              <button type="submit">Güncelle</button>
+              <button type="button" id="deleteCategory" class="danger">Pasifleştir</button>
+            </div>
+          </form>
+        </section>
+      </main>
+    </div>
   </div>
-</header>
-<main>
-  <section>
-    <h2 class="page-title">Kategoriler</h2>
-    <form id="addCategory">
-      <input name="name" placeholder="Kategori adı">
-      <button type="submit">Ekle</button>
-    </form>
-  </section>
-  <section>
-    <h3>Liste</h3>
-    <div id="categoryList" class="list"></div>
-    <form id="editCategory" class="stacked" style="display:none; margin-top:10px;">
-      <hr>
-      <div class="muted">Seçilen kategori: <strong id="catName"></strong> <span id="catId" class="muted"></span></div>
-      <label>Ad</label>
-      <input name="name" placeholder="Yeni ad">
-      <label><input type="checkbox" name="isActive"> Aktif</label>
-      <button type="submit">Güncelle</button>
-      <button type="button" id="deleteCategory" class="danger">Pasifleştir</button>
-    </form>
-  </section>
-</main>
-<script src="/public/admin/admin.js"></script>
-<script>
-  requireAuth();
 
-  let selectedCategory = null;
+  <script src="/public/admin/admin.js"></script>
+  <script>
+    requireAuth();
 
-  async function loadCategories() {
-    const res = await fetch("/admin/api/categories", { headers: authHeaders() });
-    if (handleUnauthorized(res)) return;
+    let selectedCategory = null;
 
-    const payload = await safeJson(res);
-    const data = (payload && payload.data) ? payload.data : (payload || []);
+    async function loadCategories() {
+      const res = await fetch("/admin/api/categories", { headers: authHeaders() });
+      if (handleUnauthorized(res)) return;
 
-    const el = document.getElementById("categoryList");
-    el.innerHTML = "";
+      const payload = await safeJson(res);
+      const data = payload && payload.data ? payload.data : payload || [];
 
-    if (!Array.isArray(data) || data.length === 0) {
-      el.innerHTML = "<div class='muted'>Kategori yok</div>";
-      return;
+      const el = document.getElementById("categoryList");
+      const countBadge = document.getElementById("categoryCountBadge");
+      el.innerHTML = "";
+
+      if (!Array.isArray(data) || data.length === 0) {
+        if (countBadge) countBadge.textContent = "0 kategori";
+        el.innerHTML = "<div class='muted'>Henüz kategori bulunmuyor.</div>";
+        return;
+      }
+
+      const activeCount = data.filter((c) => c && c.isActive !== false).length;
+      if (countBadge) {
+        countBadge.textContent = `${data.length} kategori (${activeCount} aktif)`;
+      }
+
+      data.forEach(function (category) {
+        const id = getId(category);
+        const visual = HM_ADMIN.getCategoryVisualMeta(category.name, category.imagePath);
+        const isActive = category.isActive !== false;
+        const isSelected = selectedCategory && getId(selectedCategory) === id;
+
+        const card = document.createElement("div");
+        card.className = "hm-category-card" + (isSelected ? " is-selected" : "");
+        card.innerHTML = `
+          <img class="hm-category-thumb" src="${visual.imageUrl}" alt="${HM_ADMIN.escapeHtml(category.name || "Kategori")}" style="background:${visual.bg};" loading="lazy" />
+          <div class="hm-cat-meta">
+            <div class="hm-cat-title">${HM_ADMIN.escapeHtml(category.name || "-")}</div>
+            <div>
+              <span class="hm-badge ${isActive ? "hm-badge-success" : "hm-badge-neutral"}">
+                ${isActive ? "Aktif" : "Pasif"}
+              </span>
+            </div>
+          </div>
+        `;
+        card.onclick = function () {
+          selectCategory(category);
+        };
+        el.appendChild(card);
+      });
     }
 
-    data.forEach(function(category) {
-      const card = document.createElement("div");
-      card.className = "card clickable";
-      card.innerHTML = "<div><strong>" + (category.name || "-") + "</strong></div>" +
-        "<div class='muted'>" + (category.isActive ? "Aktif" : "Pasif") + "</div>";
-      card.onclick = function() { selectCategory(category); };
-      el.appendChild(card);
-    });
-  }
+    function selectCategory(category) {
+      selectedCategory = category;
+      const id = getId(category);
 
-  function selectCategory(category) {
-    selectedCategory = category;
-    const id = getId(category);
+      const form = document.getElementById("editCategory");
+      form.style.display = "grid";
+      document.getElementById("catName").innerText = category.name || "-";
+      document.getElementById("catId").innerText = id ? "(id: " + id + ")" : "(id yok)";
 
-    document.getElementById("editCategory").style.display = "grid";
-    document.getElementById("catName").innerText = category.name || "-";
-    document.getElementById("catId").innerText = id ? ("(id: " + id + ")") : "(id yok)";
+      form.elements.name.value = category.name || "";
+      form.elements.isActive.checked = category.isActive !== false;
 
-    const form = document.getElementById("editCategory");
-    form.elements.name.value = category.name || "";
-    form.elements.isActive.checked = !!category.isActive;
-  }
-
-  document.getElementById("addCategory").addEventListener("submit", async function(event) {
-    event.preventDefault();
-
-    const form = new FormData(event.target);
-    const res = await fetch("/admin/api/categories", {
-      method: "POST",
-      headers: authHeaders(),
-      body: JSON.stringify({ name: form.get("name"), isActive: true })
-    });
-
-    if (handleUnauthorized(res)) return;
-
-    event.target.reset();
-    loadCategories();
-  });
-
-  document.getElementById("editCategory").addEventListener("submit", async function(event) {
-    event.preventDefault();
-    if (!selectedCategory) return;
-
-    const id = getId(selectedCategory);
-    if (!id) {
-      alert("Kategori id yok");
-      return;
+      loadCategories();
+      form.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
 
-    const form = new FormData(event.target);
-    const res = await fetch("/admin/api/categories/" + id, {
-      method: "PUT",
-      headers: authHeaders(),
-      body: JSON.stringify({
-        name: form.get("name"),
-        isActive: form.get("isActive") === "on"
-      })
+    document.getElementById("closeEditCategory")?.addEventListener("click", function () {
+      selectedCategory = null;
+      document.getElementById("editCategory").style.display = "none";
+      loadCategories();
     });
 
-    if (handleUnauthorized(res)) return;
+    document.getElementById("addCategory").addEventListener("submit", async function (event) {
+      event.preventDefault();
+      const form = new FormData(event.target);
+      const name = String(form.get("name") || "").trim();
+      if (!name) return;
 
-    loadCategories();
-  });
+      const res = await fetch("/admin/api/categories", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ name: name, isActive: true }),
+      });
 
-  document.getElementById("deleteCategory").addEventListener("click", async function() {
-    if (!selectedCategory) return;
+      if (handleUnauthorized(res)) return;
+      if (!res.ok) {
+        const err = await safeJson(res);
+        showToast((err && err.error) || "Kategori eklenemedi.", "error");
+        return;
+      }
 
-    const id = getId(selectedCategory);
-    if (!id) {
-      alert("Kategori id yok");
-      return;
-    }
-
-    const res = await fetch("/admin/api/categories/" + id, {
-      method: "DELETE",
-      headers: authHeaders()
+      event.target.reset();
+      showToast(`"${name}" kategorisi eklendi.`, "success");
+      loadCategories();
     });
 
-    if (handleUnauthorized(res)) return;
+    document.getElementById("editCategory").addEventListener("submit", async function (event) {
+      event.preventDefault();
+      if (!selectedCategory) return;
 
-    selectedCategory = null;
-    document.getElementById("editCategory").style.display = "none";
+      const id = getId(selectedCategory);
+      if (!id) {
+        showToast("Kategori ID bulunamadı.", "error");
+        return;
+      }
+
+      const form = new FormData(event.target);
+      const name = String(form.get("name") || "").trim();
+      const res = await fetch("/admin/api/categories/" + id, {
+        method: "PUT",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          name: name,
+          isActive: form.get("isActive") === "on",
+        }),
+      });
+
+      if (handleUnauthorized(res)) return;
+      if (!res.ok) {
+        const err = await safeJson(res);
+        showToast((err && err.error) || "Kategori güncellenemedi.", "error");
+        return;
+      }
+
+      showToast("Kategori güncellendi.", "success");
+      loadCategories();
+    });
+
+    document.getElementById("deleteCategory").addEventListener("click", async function () {
+      if (!selectedCategory) return;
+
+      const id = getId(selectedCategory);
+      if (!id) {
+        showToast("Kategori ID bulunamadı.", "error");
+        return;
+      }
+
+      const res = await fetch("/admin/api/categories/" + id, {
+        method: "DELETE",
+        headers: authHeaders(),
+      });
+
+      if (handleUnauthorized(res)) return;
+      if (!res.ok) {
+        const err = await safeJson(res);
+        showToast((err && err.error) || "Kategori pasifleştirilemedi.", "error");
+        return;
+      }
+
+      selectedCategory = null;
+      document.getElementById("editCategory").style.display = "none";
+      showToast("Kategori pasifleştirildi.", "info");
+      loadCategories();
+    });
+
     loadCategories();
-  });
-
-  loadCategories();
-</script>
+  </script>
 </body>
 </html>

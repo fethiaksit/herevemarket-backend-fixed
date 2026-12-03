@@ -1,23 +1,44 @@
 package handlers
 
-import "github.com/gin-gonic/gin"
+import (
+	"backend/internal/config"
+	"github.com/gin-gonic/gin"
+)
+
+func adminPageData(title, breadcrumb string) gin.H {
+	envName := config.AppEnv.Environment
+	if envName == "" {
+		envName = "development"
+	}
+	return gin.H{
+		"Title":      title,
+		"Breadcrumb": breadcrumb,
+		"EnvName":    envName,
+		"IsStaging":  envName == "staging",
+		"IsTest":     envName == "test",
+	}
+}
+
+func AdminDashboardPage(c *gin.Context) {
+	c.HTML(200, "dashboard.html", adminPageData("Kontrol Paneli", "Genel Bakış / Özet"))
+}
 
 func AdminLoginPage(c *gin.Context) {
-	c.HTML(200, "login.html", gin.H{})
+	c.HTML(200, "login.html", adminPageData("Yönetici Girişi", "Oturum Aç"))
 }
 
 func AdminCategoriesPage(c *gin.Context) {
-	c.HTML(200, "categories.html", gin.H{})
+	c.HTML(200, "categories.html", adminPageData("Kategoriler", "Katalog / Kategori Yönetimi"))
 }
 
 func AdminProductsPage(c *gin.Context) {
-	c.HTML(200, "products.html", gin.H{})
+	c.HTML(200, "products.html", adminPageData("Ürünler", "Katalog / Ürün Yönetimi"))
 }
 
 func AdminOrdersPage(c *gin.Context) {
-	c.HTML(200, "orders.html", gin.H{})
+	c.HTML(200, "orders.html", adminPageData("Siparişler", "Operasyon / Sipariş Yönetimi"))
 }
 
 func AdminImagesPage(c *gin.Context) {
-	c.HTML(200, "images.html", gin.H{})
+	c.HTML(200, "images.html", adminPageData("Ürün Görselleri (AI)", "Katalog / Görsel Denetim ve Üretim"))
 }

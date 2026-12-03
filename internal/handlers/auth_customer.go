@@ -589,23 +589,60 @@ func readRefreshToken(c *gin.Context) string {
 		}
 	}
 
-	if cookieToken, err := c.Cookie(refreshCookieName); err == nil {
+	cookieName := getRefreshCookieName(c)
+	if cookieToken, err := c.Cookie(cookieName); err == nil {
 		if trimmed := strings.TrimSpace(cookieToken); trimmed != "" {
 			return trimmed
+		}
+	}
+
+	if cookieName != refreshCookieName {
+		if cookieToken, err := c.Cookie(refreshCookieName); err == nil {
+			if trimmed := strings.TrimSpace(cookieToken); trimmed != "" {
+				return trimmed
+			}
 		}
 	}
 
 	return ""
 }
 
+func isStagingRequestContext(c *gin.Context) bool {
+	if config.AppEnv.Environment == "staging" {
+		return true
+	}
+	if strings.Contains(strings.ToLower(c.GetHeader("X-Forwarded-Prefix")), "staging") {
+		return true
+	}
+	if strings.HasPrefix(strings.ToLower(c.Request.URL.Path), "/staging/") {
+		return true
+	}
+	return false
+}
+
+func getRefreshCookieName(c *gin.Context) string {
+	if isStagingRequestContext(c) {
+		return "refresh_token_staging"
+	}
+	return refreshCookieName
+}
+
+func getRefreshCookiePath(c *gin.Context) string {
+	if strings.Contains(strings.ToLower(c.GetHeader("X-Forwarded-Prefix")), "staging") ||
+		strings.HasPrefix(strings.ToLower(c.Request.URL.Path), "/staging/") {
+		return "/staging"
+	}
+	return "/"
+}
+
 func setRefreshCookie(c *gin.Context, refreshToken string, refreshTTL time.Duration) {
 	c.SetSameSite(http.SameSiteLaxMode)
 	isSecure := config.AppEnv.Environment == "production" || config.AppEnv.Environment == "staging"
 	c.SetCookie(
-		refreshCookieName,
+		getRefreshCookieName(c),
 		refreshToken,
 		int(refreshTTL.Seconds()),
-		"/",
+		getRefreshCookiePath(c),
 		"",
 		isSecure,
 		true,
@@ -615,7 +652,10 @@ func setRefreshCookie(c *gin.Context, refreshToken string, refreshTTL time.Durat
 func clearRefreshCookie(c *gin.Context) {
 	c.SetSameSite(http.SameSiteLaxMode)
 	isSecure := config.AppEnv.Environment == "production" || config.AppEnv.Environment == "staging"
-	c.SetCookie(refreshCookieName, "", -1, "/", "", isSecure, true)
+	c.SetCookie(getRefreshCookieName(c), "", -1, getRefreshCookiePath(c), "", isSecure, true)
+	if getRefreshCookiePath(c) != "/" {
+		c.SetCookie(getRefreshCookieName(c), "", -1, "/", "", isSecure, true)
+	}
 }
 
 func registerCustomer(c *gin.Context, db *mongo.Database, req RegisterRequest, jwtSecret string, accessTTL, refreshTTL time.Duration) {

@@ -230,7 +230,7 @@ func saveImage(file *multipart.FileHeader) (string, error) {
 
 	filename := primitive.NewObjectID().Hex() + extension
 
-	dir := filepath.Join(publicRootDir, "uploads", "products")
+	dir := filepath.Join(resolveUploadRootDir(), "uploads", "products")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		log.Printf("[UPLOAD] saveImage: failed to create directory %s: %v", dir, err)
 		return "", err

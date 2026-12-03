@@ -55,10 +55,7 @@ type AIProductImageEntry struct {
 }
 
 func resolveActivePublicRoot() string {
-	if _, err := os.Stat(publicRootDir); err == nil {
-		return publicRootDir
-	}
-	return "./public"
+	return resolveUploadRootDir()
 }
 
 func BuildEcommerceStudioPrompt(p models.Product) (prompt string, mode string) {

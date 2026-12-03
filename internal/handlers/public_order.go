@@ -43,11 +43,21 @@ type createOrderItemRequest struct {
 }
 
 type createOrderCustomerRequest struct {
-	Title    string `json:"title"`
-	Detail   string `json:"detail"`
-	Note     string `json:"note"`
-	Phone    string `json:"phone"`
-	FullName string `json:"fullName"`
+	Title        string   `json:"title"`
+	Detail       string   `json:"detail"`
+	Note         string   `json:"note"`
+	Phone        string   `json:"phone"`
+	FullName     string   `json:"fullName"`
+	Email        string   `json:"email"`
+	City         string   `json:"city"`
+	District     string   `json:"district"`
+	Neighborhood string   `json:"neighborhood"`
+	Street       string   `json:"street"`
+	BuildingNo   string   `json:"buildingNo"`
+	Floor        string   `json:"floor"`
+	ApartmentNo  string   `json:"apartmentNo"`
+	Latitude     *float64 `json:"latitude"`
+	Longitude    *float64 `json:"longitude"`
 }
 
 type createOrderPaymentMethodRequest struct {
@@ -363,11 +373,21 @@ func CreateOrder(db *mongo.Database, jwtSecret string) gin.HandlerFunc {
 				Total:            fromKurus(totalKurus),
 				TotalPrice:       fromKurus(totalKurus),
 				Customer: models.OrderCustomer{
-					Title:    strings.TrimSpace(req.Customer.Title),
-					Detail:   strings.TrimSpace(req.Customer.Detail),
-					Note:     strings.TrimSpace(req.Customer.Note),
-					Phone:    strings.TrimSpace(req.Customer.Phone),
-					FullName: strings.TrimSpace(req.Customer.FullName),
+					Title:        strings.TrimSpace(req.Customer.Title),
+					Detail:       strings.TrimSpace(req.Customer.Detail),
+					Note:         strings.TrimSpace(req.Customer.Note),
+					Phone:        strings.TrimSpace(req.Customer.Phone),
+					FullName:     strings.TrimSpace(req.Customer.FullName),
+					Email:        strings.TrimSpace(req.Customer.Email),
+					City:         strings.TrimSpace(req.Customer.City),
+					District:     strings.TrimSpace(req.Customer.District),
+					Neighborhood: strings.TrimSpace(req.Customer.Neighborhood),
+					Street:       strings.TrimSpace(req.Customer.Street),
+					BuildingNo:   strings.TrimSpace(req.Customer.BuildingNo),
+					Floor:        strings.TrimSpace(req.Customer.Floor),
+					ApartmentNo:  strings.TrimSpace(req.Customer.ApartmentNo),
+					Latitude:     req.Customer.Latitude,
+					Longitude:    req.Customer.Longitude,
 				},
 				PaymentMethod: req.PaymentMethod.ID,
 				Status:        "pending",
@@ -810,6 +830,12 @@ func validateCreateOrderRequest(req createOrderRequest) error {
 	}
 	if strings.TrimSpace(req.Customer.Detail) == "" {
 		return errors.New("customer detail is required")
+	}
+	if coordErr, ok := ValidateCoordinates(req.Customer.Latitude, req.Customer.Longitude); !ok {
+		return errors.New(coordErr)
+	}
+	if zoneErr, ok := ValidateDeliveryZone(req.Customer.City, req.Customer.District, LoadDeliveryZonePolicyFromEnv()); !ok {
+		return errors.New(zoneErr)
 	}
 
 	return nil
