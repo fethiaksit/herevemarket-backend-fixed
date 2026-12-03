@@ -266,5 +266,14 @@ func EnsureMarketingIndexes(db *mongo.Database) error {
 		log.Println("EnsureMarketingIndexes campaign warning:", err)
 		return err
 	}
+
+	_, _ = db.Collection("marketing_notifications").Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "status", Value: 1}, {Key: "scheduledAt", Value: 1}},
+		Options: options.Index().SetName("marketing_notif_schedule_index"),
+	})
+	_, _ = db.Collection("customer_notifications").Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "userId", Value: 1}, {Key: "createdAt", Value: -1}},
+		Options: options.Index().SetName("customer_notif_user_created_index"),
+	})
 	return nil
 }

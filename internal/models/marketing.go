@@ -83,3 +83,60 @@ type AppliedCampaignRecord struct {
 	DiscountAmount float64 `bson:"discountAmount" json:"discountAmount"`
 	FreeDelivery   bool    `bson:"freeDelivery,omitempty" json:"freeDelivery,omitempty"`
 }
+
+const (
+	NotificationCategoryOrder     = "order"
+	NotificationCategoryMarketing = "marketing"
+
+	NotificationSendImmediate = "immediate"
+	NotificationSendScheduled = "scheduled"
+
+	NotificationStatusScheduled          = "scheduled"
+	NotificationStatusDispatched         = "dispatched"
+	NotificationStatusPartial            = "partially_dispatched"
+	NotificationStatusPushNotConfigured  = "in_app_only_push_unconfigured"
+	NotificationStatusNoEligibleAudience = "no_eligible_recipients"
+	NotificationStatusFailed             = "failed"
+)
+
+// MarketingNotification represents an admin-created broadcast or scheduled notification in the Notification Center.
+type MarketingNotification struct {
+	ID                    primitive.ObjectID `bson:"_id,omitempty" json:"id"`
+	Title                 string             `bson:"title" json:"title"`
+	Body                  string             `bson:"body" json:"body"`
+	ImageURL              string             `bson:"imageUrl,omitempty" json:"imageUrl,omitempty"`
+	Category              string             `bson:"category" json:"category"` // "marketing" | "order"
+	TargetSegment         string             `bson:"targetSegment" json:"targetSegment"`
+	TargetScreen          string             `bson:"targetScreen" json:"targetScreen"`
+	TargetID              string             `bson:"targetId,omitempty" json:"targetId,omitempty"`
+	SendMode              string             `bson:"sendMode" json:"sendMode"` // "immediate" | "scheduled"
+	ScheduledAt           *time.Time         `bson:"scheduledAt,omitempty" json:"scheduledAt,omitempty"`
+	SentAt                *time.Time         `bson:"sentAt,omitempty" json:"sentAt,omitempty"`
+	Status                string             `bson:"status" json:"status"`
+	RemotePushConfigured  bool               `bson:"remotePushConfigured" json:"remotePushConfigured"`
+	EligibleUserCount     int                `bson:"eligibleUserCount" json:"eligibleUserCount"`
+	InAppDeliveredCount   int                `bson:"inAppDeliveredCount" json:"inAppDeliveredCount"`
+	RegisteredDeviceCount int                `bson:"registeredDeviceCount" json:"registeredDeviceCount"`
+	PushDeliveredCount    int                `bson:"pushDeliveredCount" json:"pushDeliveredCount"`
+	PushFailedCount       int                `bson:"pushFailedCount" json:"pushFailedCount"`
+	StatusNote            string             `bson:"statusNote,omitempty" json:"statusNote,omitempty"`
+	CreatedBy             string             `bson:"createdBy,omitempty" json:"createdBy,omitempty"`
+	CreatedAt             time.Time          `bson:"createdAt" json:"createdAt"`
+	UpdatedAt             time.Time          `bson:"updatedAt" json:"updatedAt"`
+}
+
+// CustomerInboxNotification represents an individual notification entry delivered to an eligible customer's in-app inbox.
+type CustomerInboxNotification struct {
+	ID             primitive.ObjectID  `bson:"_id,omitempty" json:"id"`
+	UserID         primitive.ObjectID  `bson:"userId" json:"userId"`
+	BroadcastID    *primitive.ObjectID `bson:"broadcastId,omitempty" json:"broadcastId,omitempty"`
+	OrderID        *primitive.ObjectID `bson:"orderId,omitempty" json:"orderId,omitempty"`
+	Category       string              `bson:"category" json:"category"` // "order" | "marketing"
+	Title          string              `bson:"title" json:"title"`
+	Body           string              `bson:"body" json:"body"`
+	ImageURL       string              `bson:"imageUrl,omitempty" json:"imageUrl,omitempty"`
+	TargetScreen   string              `bson:"targetScreen,omitempty" json:"targetScreen,omitempty"`
+	TargetID       string              `bson:"targetId,omitempty" json:"targetId,omitempty"`
+	IsRead         bool                `bson:"isRead" json:"isRead"`
+	CreatedAt      time.Time           `bson:"createdAt" json:"createdAt"`
+}

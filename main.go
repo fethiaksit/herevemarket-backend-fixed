@@ -96,6 +96,7 @@ func SetupRouter(db *mongo.Database, env config.Config) *gin.Engine {
 	r.GET("/admin/deliveries", handlers.AdminDeliveriesPage)
 	r.GET("/admin/sliders", handlers.AdminSlidersPage)
 	r.GET("/admin/campaigns", handlers.AdminCampaignsPage)
+	r.GET("/admin/notifications", handlers.AdminNotificationsPage)
 
 	authLimiter := middleware.NewIPRateLimiter(time.Minute, 20)
 	guestOrderLimiter := middleware.NewIPRateLimiter(time.Minute, 15)
@@ -161,6 +162,12 @@ func SetupRouter(db *mongo.Database, env config.Config) *gin.Engine {
 		user.GET("/favorites", handlers.GetUserFavorites(db))
 		user.POST("/favorites", handlers.AddUserFavorite(db))
 		user.DELETE("/favorites/:productId", handlers.DeleteUserFavorite(db))
+
+		user.GET("/notification-preferences", handlers.GetUserNotificationPreferences(db))
+		user.PUT("/notification-preferences", handlers.UpdateUserNotificationPreferences(db))
+		user.POST("/push-token", handlers.RegisterCustomerPushToken(db))
+		user.DELETE("/push-token", handlers.RemoveCustomerPushToken(db))
+		user.GET("/notifications", handlers.GetCustomerInboxNotifications(db))
 	}
 
 	admin := r.Group("/admin/api")
@@ -217,6 +224,11 @@ func SetupRouter(db *mongo.Database, env config.Config) *gin.Engine {
 		admin.PUT("/campaigns/:id", handlers.AdminUpdateCampaign(db))
 		admin.PATCH("/campaigns/:id/status", handlers.AdminToggleCampaignStatus(db))
 		admin.DELETE("/campaigns/:id", handlers.AdminDeleteCampaign(db))
+
+		admin.GET("/notifications/push-status", handlers.AdminGetPushConfigStatus())
+		admin.GET("/notifications", handlers.AdminListNotifications(db))
+		admin.POST("/notifications", handlers.AdminCreateNotification(db))
+		admin.DELETE("/notifications/:id", handlers.AdminDeleteNotification(db))
 	}
 
 	// Courier Auth & Protected Delivery API Group (FAZ 03.2 / 03.3)
@@ -284,6 +296,7 @@ func main() {
 	if err := handlers.SeedDefaultSlidersIfEmpty(db); err != nil {
 		log.Printf("default slider seed warning: %v", err)
 	}
+	handlers.StartScheduledNotificationWorker(db)
 
 	r := SetupRouter(db, config.AppEnv)
 

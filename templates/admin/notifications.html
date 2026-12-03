@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Her Eve Market Admin — Bildirim Merkezi</title>
+  <link rel="icon" type="image/png" href="/public/admin/assets/favicon.png" />
+  <link rel="stylesheet" href="/public/admin/admin.css" />
+</head>
+<body>
+  <div class="hm-app-shell">
+    {{ template "hm_sidebar" . }}
+    <div class="hm-main-wrapper">
+      {{ template "hm_topbar" . }}
+
+      <main class="hm-content">
+        <div class="hm-page-header">
+          <div class="hm-page-header-info">
+            <h2>Bildirim Merkezi</h2>
+            <p>Sipariş bildirimleri ile ticari pazarlama bildirimlerini ayrıştırarak yönetin, zamanlayın ve geçmişini izleyin</p>
+          </div>
+          <div class="hm-page-actions">
+            <span id="notifsUpdatedAt" class="muted">Yükleniyor...</span>
+            <button type="button" id="refreshNotifsBtn" class="small ghost">Yenile</button>
+          </div>
+        </div>
+
+        <section id="pushConfigBanner" style="margin-bottom:16px;padding:12px 16px;border-radius:10px;border:1px solid var(--hm-border);background:var(--hm-surface);">
+          <strong>APNs / FCM Push Altyapı Durumu:</strong>
+          <span id="pushConfigText" class="muted" style="font-size:13px;">Kontrol ediliyor...</span>
+        </section>
+
+        <div class="hm-kpi-grid">
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Toplam Gönderim Kaydı</span></div>
+            <div class="hm-kpi-value" id="kpiNotifTotal">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Zamanlanmış Kuyruk</span></div>
+            <div class="hm-kpi-value" id="kpiNotifScheduled" style="color:var(--hm-info);">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Uygulama İçi İletilen</span></div>
+            <div class="hm-kpi-value" id="kpiNotifInApp" style="color:var(--hm-primary);">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Uzak Push İletilen</span></div>
+            <div class="hm-kpi-value" id="kpiNotifPush">-</div>
+          </div>
+        </div>
+
+        <div class="grid-two">
+          <section>
+            <h3 style="margin:0 0 12px;font-size:16px;">Yeni Bildirim Oluştur / Zamanla</h3>
+            <form id="notifForm">
+              <div class="hm-field">
+                <label>Bildirim Başlığı *</label>
+                <input id="notifTitle" required placeholder="Örn: Akşam Pazarı İndirimleri Başladı!" />
+              </div>
+              <div class="hm-field">
+                <label>Bildirim Açıklaması *</label>
+                <input id="notifBody" required placeholder="Örn: Saat 22:00'ye kadar seçili taze ürünlerde %20 indirim sizi bekliyor." />
+              </div>
+              <div class="hm-field">
+                <label>Görsel URL (Opsiyonel)</label>
+                <input id="notifImage" placeholder="/public/uploads/sliders/slider9.png" />
+              </div>
+              <div class="grid-two">
+                <div class="hm-field">
+                  <label>Bildirim Türü</label>
+                  <select id="notifCategory">
+                    <option value="marketing">Pazarlama / Kampanya (Yalnızca Ticari İleti İzinliler)</option>
+                    <option value="order">Operasyonel / Sipariş Bilgilendirme</option>
+                  </select>
+                </div>
+                <div class="hm-field">
+                  <label>Hedef Müşteri Grubu</label>
+                  <select id="notifSegment">
+                    <option value="all_opted_in">Pazarlama İzni Açık Tüm Müşteriler</option>
+                    <option value="new_customers">Yeni Müşteriler</option>
+                    <option value="regular_customers">Düzenli Müşteriler</option>
+                    <option value="inactive_customers">Uzun Süredir Sipariş Vermeyenler</option>
+                    <option value="high_value_customers">Yüksek Alışveriş Hacmine Sahip Müşteriler</option>
+                  </select>
+                </div>
+              </div>
+              <div class="grid-two">
+                <div class="hm-field">
+                  <label>Yönlendirme Ekranı</label>
+                  <select id="notifScreen">
+                    <option value="campaigns">Kampanyalar</option>
+                    <option value="home">Ana Sayfa</option>
+                    <option value="cart">Sepetim</option>
+                    <option value="orders">Siparişlerim</option>
+                    <option value="category">Kategori</option>
+                    <option value="product">Ürün Detayı</option>
+                  </select>
+                </div>
+                <div class="hm-field">
+                  <label>Hedef ID (Ürün/Kategori için opsiyonel)</label>
+                  <input id="notifTargetId" placeholder="Opsiyonel hedef ID" />
+                </div>
+              </div>
+              <div class="grid-two">
+                <div class="hm-field">
+                  <label>Gönderim Zamanlaması</label>
+                  <select id="notifSendMode">
+                    <option value="immediate">Hemen Gönder</option>
+                    <option value="scheduled">Zamanlanmış Gönderim</option>
+                  </select>
+                </div>
+                <div class="hm-field">
+                  <label>Gönderim Tarihi (Zamanlanmış ise)</label>
+                  <input type="datetime-local" id="notifScheduledAt" />
+                </div>
+              </div>
+              <button type="submit" id="notifSubmitBtn">Bildirimi Gönder / Zamanla</button>
+              <div id="notifFormMsg" class="muted" style="margin-top:8px;"></div>
+            </form>
+          </section>
+
+          <section>
+            <h3 style="margin:0 0 12px;font-size:16px;">Ticari İleti &amp; Gizlilik Kuralları</h3>
+            <ul class="muted" style="font-size:13px;line-height:1.65;padding-left:18px;">
+              <li><strong>Pazarlama İletileri:</strong> Yalnızca <code>marketingConsent = true</code> (ticari elektronik ileti onayı) vermiş aktif müşterilere iletilir.</li>
+              <li><strong>Sipariş Bildirimleri:</strong> Teslimat ve sipariş durum bildirimleri pazarlama onayından bağımsızdır.</li>
+              <li><strong>Gerçekçi Durum Raporlaması:</strong> APNs (.p8) veya Firebase FCM yapılandırılmadığında sistem sahte "Uzak Push Gönderildi" başarısı üretmez; durumu açıkça <em>"Uygulama İçi İletildi (Uzak Push Yapılandırılmadı)"</em> olarak kaydeder.</li>
+            </ul>
+          </section>
+        </div>
+
+        <section style="margin-top:20px;">
+          <h3 style="margin:0 0 12px;font-size:16px;">Bildirim Geçmişi ve Gönderim Durumu</h3>
+          <div class="hm-table-container">
+            <table class="hm-table">
+              <thead>
+                <tr>
+                  <th>Başlık &amp; Açıklama</th>
+                  <th>Tür &amp; Hedef Grup</th>
+                  <th>Yönlendirme</th>
+                  <th>Zamanlama / Gönderim</th>
+                  <th>Erişim &amp; Push Durumu</th>
+                  <th>İşlem</th>
+                </tr>
+              </thead>
+              <tbody id="notifsTableBody">
+                <tr><td colspan="6" class="muted">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="/public/admin/admin.js"></script>
+  <script src="/public/admin/notifications.js"></script>
+</body>
+</html>
