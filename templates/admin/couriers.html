@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Her Eve Market Admin — Kuryeler</title>
+  <link rel="icon" type="image/png" href="/public/admin/assets/favicon.png" />
+  <link rel="stylesheet" href="/public/admin/admin.css" />
+</head>
+<body>
+  <div class="hm-app-shell">
+    {{ template "hm_sidebar" . }}
+    <div class="hm-main-wrapper">
+      {{ template "hm_topbar" . }}
+
+      <main class="hm-content">
+        <div class="hm-page-header">
+          <div class="hm-page-header-info">
+            <h2>Kurye Yönetimi</h2>
+            <p>Kurye hesapları oluşturun, müsaitlik ve teslimat durumlarını anlık takip edin</p>
+          </div>
+          <div class="hm-page-actions">
+            <span id="couriersUpdatedAt" class="muted">Yükleniyor...</span>
+            <button type="button" id="refreshCouriersBtn" class="small ghost">Yenile</button>
+            <a href="/admin/deliveries" class="hm-btn hm-btn-sm">Aktif Teslimatlar →</a>
+          </div>
+        </div>
+
+        <div class="hm-kpi-grid">
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Toplam Kurye</span></div>
+            <div class="hm-kpi-value" id="kpiCourierTotal">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Aktif Kurye</span></div>
+            <div class="hm-kpi-value" id="kpiCourierActive">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Müsait Kurye</span></div>
+            <div class="hm-kpi-value" id="kpiCourierAvailable" style="color:var(--hm-primary);">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Teslimatta</span></div>
+            <div class="hm-kpi-value" id="kpiCourierOnDelivery" style="color:var(--hm-info);">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Çevrimdışı</span></div>
+            <div class="hm-kpi-value" id="kpiCourierOffline" style="color:var(--hm-text-secondary);">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Günlük Teslimat</span></div>
+            <div class="hm-kpi-value" id="kpiCourierTodayDeliveries">-</div>
+          </div>
+        </div>
+
+        <section>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+            <h3 style="margin:0;font-size:16px;">Kurye Listesi</h3>
+            <span id="couriersStatus" class="muted"></span>
+          </div>
+          <div class="hm-table-container">
+            <table class="hm-table">
+              <thead>
+                <tr>
+                  <th>Kurye</th>
+                  <th>İletişim</th>
+                  <th>Araç Tipi</th>
+                  <th>Durum</th>
+                  <th>Aktif / Günlük / Toplam</th>
+                  <th>Son Konum</th>
+                  <th>İşlemler</th>
+                </tr>
+              </thead>
+              <tbody id="couriersTableBody">
+                <tr><td colspan="7" class="muted">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <div class="grid-two">
+          <section>
+            <h3 style="margin:0 0 12px;font-size:16px;">Yeni Kurye Hesabı Oluştur</h3>
+            <form id="createCourierForm">
+              <div class="hm-field">
+                <label>Ad Soyad *</label>
+                <input name="name" placeholder="Örn: Emre Kılıç" required />
+              </div>
+              <div class="hm-field">
+                <label>E-posta *</label>
+                <input name="email" type="email" placeholder="emre.kurye@herevemarket.com" required />
+              </div>
+              <div class="hm-field">
+                <label>Telefon *</label>
+                <input name="phone" placeholder="0532 000 00 00" required />
+              </div>
+              <div class="hm-field">
+                <label>Araç Tipi *</label>
+                <select name="vehicleType">
+                  <option value="motosiklet">Motosiklet</option>
+                  <option value="otomobil">Otomobil</option>
+                  <option value="bisiklet">Bisiklet</option>
+                  <option value="yaya">Yaya</option>
+                </select>
+              </div>
+              <div class="hm-field">
+                <label>Güvenli Parola * <span class="hm-field-hint">(En az 8 karakter)</span></label>
+                <input name="password" type="password" minlength="8" placeholder="En az 8 karakter" required />
+              </div>
+              <button type="submit">+ Kurye Oluştur</button>
+            </form>
+          </section>
+
+          <section id="editCourierCard">
+            <h3 style="margin:0 0 12px;font-size:16px;">Kurye Düzenle / Şifre Yenile</h3>
+            <div id="editCourierEmpty" class="muted" style="padding:20px;border:1px dashed var(--hm-border);border-radius:12px;">
+              Düzenlemek veya parolasını yenilemek için listeden bir kurye seçin.
+            </div>
+            <form id="editCourierForm" style="display:none;">
+              <input type="hidden" name="id" />
+              <div class="hm-field">
+                <label>Ad Soyad</label>
+                <input name="name" required />
+              </div>
+              <div class="hm-field">
+                <label>E-posta</label>
+                <input name="email" type="email" required />
+              </div>
+              <div class="hm-field">
+                <label>Telefon</label>
+                <input name="phone" required />
+              </div>
+              <div class="hm-field">
+                <label>Araç Tipi</label>
+                <select name="vehicleType">
+                  <option value="motosiklet">Motosiklet</option>
+                  <option value="otomobil">Otomobil</option>
+                  <option value="bisiklet">Bisiklet</option>
+                  <option value="yaya">Yaya</option>
+                </select>
+              </div>
+              <div class="hm-field">
+                <label>Yeni Parola <span class="hm-field-hint">(Değiştirmek istemiyorsanız boş bırakın; değişirse mevcut oturumlar kapatılır)</span></label>
+                <input name="password" type="password" minlength="8" placeholder="Yeni parola (opsiyonel)" />
+              </div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                <button type="submit">Kaydet</button>
+                <button type="button" id="cancelEditCourierBtn" class="ghost">İptal</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="/public/admin/admin.js"></script>
+  <script src="/public/admin/couriers.js"></script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Her Eve Market Admin — Aktif Teslimatlar</title>
+  <link rel="icon" type="image/png" href="/public/admin/assets/favicon.png" />
+  <link rel="stylesheet" href="/public/admin/admin.css" />
+</head>
+<body>
+  <div class="hm-app-shell">
+    {{ template "hm_sidebar" . }}
+    <div class="hm-main-wrapper">
+      {{ template "hm_topbar" . }}
+
+      <main class="hm-content">
+        <div class="hm-page-header">
+          <div class="hm-page-header-info">
+            <h2>Aktif Teslimatlar</h2>
+            <p>Kuryeye atanmış, yola çıkmış, teslim edilmiş ve sorun bildirilmiş teslimatları anlık izleyin</p>
+          </div>
+          <div class="hm-page-actions">
+            <span id="deliveriesUpdatedAt" class="muted">Yükleniyor...</span>
+            <select id="deliveryStatusFilter" style="width:auto;min-width:190px;">
+              <option value="">Tüm Teslimat Durumları</option>
+              <option value="ready">Teslimata Hazır</option>
+              <option value="assigned">Kurye Atandı</option>
+              <option value="out_for_delivery">Yola Çıktı</option>
+              <option value="delivered">Teslim Edildi</option>
+              <option value="delivery_failed">Teslim Edilemedi</option>
+            </select>
+            <button type="button" id="refreshDeliveriesBtn" class="small ghost">Yenile</button>
+            <a href="/admin/couriers" class="hm-btn hm-btn-sm hm-btn-ghost">Kuryeler</a>
+          </div>
+        </div>
+
+        <section>
+          <div class="hm-table-container">
+            <table class="hm-table">
+              <thead>
+                <tr>
+                  <th>Sipariş No</th>
+                  <th>Müşteri</th>
+                  <th>Kurye</th>
+                  <th>Teslimat Adresi</th>
+                  <th>Durum</th>
+                  <th>Atama / Çıkış</th>
+                  <th>Son Konum</th>
+                  <th>Süre</th>
+                </tr>
+              </thead>
+              <tbody id="deliveriesTableBody">
+                <tr><td colspan="8" class="muted">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="/public/admin/admin.js"></script>
+  <script src="/public/admin/deliveries.js"></script>
+</body>
+</html>

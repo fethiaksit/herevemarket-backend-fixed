@@ -94,6 +94,7 @@
       urlStr.startsWith("/products") ||
       urlStr.startsWith("/categories") ||
       urlStr.startsWith("/orders") ||
+      urlStr.startsWith("/courier") ||
       urlStr.startsWith("/user") ||
       urlStr.startsWith("/public") ||
       urlStr.startsWith("/health") ||
@@ -579,6 +580,10 @@
       ) {
         item.classList.add("active");
       } else if (key === "orders" && pathname.endsWith("/admin/orders")) {
+        item.classList.add("active");
+      } else if (key === "couriers" && pathname.endsWith("/admin/couriers")) {
+        item.classList.add("active");
+      } else if (key === "deliveries" && pathname.endsWith("/admin/deliveries")) {
         item.classList.add("active");
       } else if (key === "categories" && pathname.endsWith("/admin/categories")) {
         item.classList.add("active");

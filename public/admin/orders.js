@@ -3,14 +3,46 @@ requireAuth();
 const ORDERS_API_URL = "/admin/api/orders";
 const AUTO_REFRESH_MS = 12000;
 const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
-const STATUS_VALUES = ["pending", "approved", "cancelled", "delivered"];
+const STATUS_VALUES = [
+  "pending",
+  "confirmed",
+  "preparing",
+  "ready",
+  "assigned",
+  "out_for_delivery",
+  "delivered",
+  "delivery_failed",
+  "cancelled",
+];
 
 const STATUS_LABELS = {
-  pending: "Beklemede",
-  approved: "Onaylandı",
-  cancelled: "İptal Edildi",
+  pending: "Sipariş Alındı",
+  confirmed: "Sipariş Onaylandı",
+  approved: "Sipariş Onaylandı",
+  preparing: "Hazırlanıyor",
+  processing: "Hazırlanıyor",
+  ready: "Teslimata Hazır",
+  assigned: "Kurye Atandı",
+  out_for_delivery: "Yola Çıktı",
+  shipped: "Yola Çıktı",
   delivered: "Teslim Edildi",
+  delivery_failed: "Teslim Edilemedi",
+  cancelled: "İptal Edildi",
 };
+
+let activeCouriersCache = [];
+
+async function fetchActiveCouriersForAssignment() {
+  try {
+    const res = await fetch("/admin/api/couriers", { headers: authHeaders() });
+    if (!res.ok) return [];
+    const payload = await safeJson(res);
+    activeCouriersCache = (Array.isArray(payload?.data) ? payload.data : []).filter((c) => c.isActive);
+    return activeCouriersCache;
+  } catch {
+    return [];
+  }
+}
 
 const PAYMENT_LABELS = {
   cash: "Nakit",
@@ -58,7 +90,10 @@ function formatCurrency(value) {
 
 function statusClass(status) {
   const key = (status || "").toLowerCase();
-  return `hm-status hm-status-${STATUS_VALUES.includes(key) ? key : "pending"}`;
+  if (key === "delivered") return "hm-badge hm-badge-success";
+  if (key === "cancelled" || key === "delivery_failed") return "hm-badge hm-badge-error";
+  if (key === "assigned" || key === "out_for_delivery" || key === "shipped") return "hm-badge hm-badge-info";
+  return "hm-badge hm-badge-warning";
 }
 
 function currentQuery() {
@@ -243,32 +278,165 @@ function renderOrders(orders) {
   renderCards(orders);
 }
 
-function openDetail(order) {
+async function openDetail(order) {
   const dialog = document.getElementById("orderDetailDialog");
   const content = document.getElementById("orderDetailContent");
   if (!dialog || !content) return;
 
+  const esc = window.HM_ADMIN ? HM_ADMIN.escapeHtml : (s) => String(s ?? "");
+  const orderId = getId(order);
   const items = Array.isArray(order.items) ? order.items : [];
   const address = order.address && typeof order.address === "object" ? order.address : null;
-  const itemRows = items.map((item) => {
-    const subtotal = (Number(item.price) || 0) * (Number(item.quantity) || 0);
-    return `<li>${item.name || "-"} x${item.quantity || 0} – ${formatCurrency(subtotal)}</li>`;
-  }).join("");
+  const history = Array.isArray(order.statusHistory) ? order.statusHistory : [];
+  const itemRows = items
+    .map((item) => {
+      const subtotal = (Number(item.price) || 0) * (Number(item.quantity) || 0);
+      return `<li>${esc(item.name || "-")} x${item.quantity || 0} – ${formatCurrency(subtotal)}</li>`;
+    })
+    .join("");
+
+  const couriers = await fetchActiveCouriersForAssignment();
+  const courierOptions = couriers
+    .map(
+      (c) =>
+        `<option value="${c.id}" ${order.courierId === c.id ? "selected" : ""}>${esc(c.name)} (${esc(c.vehicleType)} ${c.isOnline && c.isAvailable ? "• Müsait" : c.isOnline ? "• Çevrimiçi" : "• Çevrimdışı"})</option>`
+    )
+    .join("");
+
+  const canAssign = !["delivered", "cancelled", "pending"].includes((order.status || "").toLowerCase());
+  const assignBlock = canAssign
+    ? `
+      <div class="hm-order-address" style="margin-top:12px;">
+        <h4>Kurye Atama / Değiştirme</h4>
+        <p><strong>Mevcut Kurye:</strong> ${esc(order.courierName || "Atanmadı")}</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;">
+          <select id="detailCourierSelect" style="flex:1;min-width:200px;">
+            <option value="">Kurye seçin...</option>
+            ${courierOptions}
+          </select>
+          <button type="button" id="detailAssignCourierBtn" class="small">
+            ${order.courierId ? "Kuryeyi Değiştir" : "Kurye Ata"}
+          </button>
+        </div>
+      </div>
+    `
+    : `<p><strong>Kurye:</strong> ${esc(order.courierName || "Atanmadı")}</p>`;
+
+  const failedRestockBlock =
+    (order.status || "").toLowerCase() === "delivery_failed"
+      ? `
+        <div class="hm-order-address" style="border-color:var(--hm-error-border);">
+          <h4>Teslim Edilemedi — Mağaza İade İşlemi</h4>
+          <p><strong>Sebep:</strong> ${esc(order.failureReason || "-")} ${order.failureNote ? "— " + esc(order.failureNote) : ""}</p>
+          <button type="button" id="detailReturnRestockBtn" class="small danger" style="margin-top:6px;">Ürünleri Mağazaya İade Al &amp; Stoğu Geri Yükle</button>
+        </div>
+      `
+      : "";
+
+  const overrideBlock =
+    ["assigned", "out_for_delivery", "shipped"].includes((order.status || "").toLowerCase())
+      ? `
+        <div class="hm-order-address">
+          <h4>Teslimat Kodu Yönetici İstisnası (Audit Kayıtlı)</h4>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+            <input type="text" id="detailOverrideReason" placeholder="Gerekçe (en az 5 karakter)" style="flex:1;min-width:200px;" />
+            <button type="button" id="detailOverrideBtn" class="small ghost">Gerekçeli Teslim Onayla</button>
+          </div>
+        </div>
+      `
+      : "";
+
+  const historyRows = history.length
+    ? history
+        .map(
+          (h) =>
+            `<li style="margin-bottom:4px;"><strong>${esc(getStatusLabel(h.toStatus))}</strong> <span class="muted">(${esc(h.actorRole || "-")}, ${formatDateTime(h.timestamp)})</span>${h.note ? ` — ${esc(h.note)}` : ""}</li>`
+        )
+        .join("")
+    : '<li class="muted">Durum geçmişi kaydı yok.</li>';
 
   content.innerHTML = `
-    <p><strong>Sipariş Kodu:</strong> ${order.orderCode || "-"}</p>
+    <p><strong>Sipariş Kodu:</strong> #${esc(order.orderCode || "-")}</p>
     <p><strong>Tarih:</strong> ${formatDateTime(order.createdAt)}</p>
-    <p><strong>Telefon:</strong> ${order.userPhone || "-"}</p>
+    <p><strong>Telefon:</strong> ${esc(order.userPhone || "-")}</p>
+    <p><strong>Ödeme:</strong> ${getPaymentLabel(order.paymentMethod)} • <strong>Durum:</strong> <span class="${statusClass(order.status)}">${getStatusLabel(order.status)}</span></p>
     ${renderAddressDetail(address)}
-    <p><strong>Ödeme:</strong> ${getPaymentLabel(order.paymentMethod)}</p>
-    <p><strong>Durum:</strong> ${getStatusLabel(order.status)}</p>
+    ${assignBlock}
+    ${failedRestockBlock}
+    ${overrideBlock}
     <h4>Ürünler:</h4>
     <ul>${itemRows || "<li>Ürün bulunmuyor.</li>"}</ul>
     <p><strong>Toplam:</strong> ${formatCurrency(order.totalPrice)}</p>
+    <h4>Durum Geçmişi:</h4>
+    <ul>${historyRows}</ul>
   `;
 
+  document.getElementById("detailAssignCourierBtn")?.addEventListener("click", async () => {
+    const cid = document.getElementById("detailCourierSelect")?.value || "";
+    if (!cid) {
+      if (typeof showToast === "function") showToast("Lütfen bir kurye seçin.", "warning");
+      return;
+    }
+    const endpoint = order.courierId
+      ? `${ORDERS_API_URL}/${orderId}/reassign-courier`
+      : `${ORDERS_API_URL}/${orderId}/assign-courier`;
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ courierId: cid }),
+    });
+    if (handleUnauthorized(res)) return;
+    const p = await safeJson(res);
+    if (!res.ok) {
+      if (typeof showToast === "function") showToast((p && (p.message || p.error)) || "Kurye atanamadı.", "error");
+      return;
+    }
+    if (typeof showToast === "function") showToast(p.message || "Kurye atandı.", "success");
+    await fetchOrders(true);
+    openDetail(p.data || order);
+  });
+
+  document.getElementById("detailReturnRestockBtn")?.addEventListener("click", async () => {
+    if (!window.confirm("Ürünleri mağazaya iade alıp stoğu geri yüklemek istiyor musunuz?")) return;
+    const res = await fetch(`${ORDERS_API_URL}/${orderId}/return-restock`, {
+      method: "POST",
+      headers: authHeaders(),
+    });
+    if (handleUnauthorized(res)) return;
+    const p = await safeJson(res);
+    if (!res.ok) {
+      if (typeof showToast === "function") showToast((p && p.message) || "İşlem başarısız.", "error");
+      return;
+    }
+    if (typeof showToast === "function") showToast("Stok başarıyla iade edildi.", "success");
+    closeDetail();
+    await fetchOrders(true);
+  });
+
+  document.getElementById("detailOverrideBtn")?.addEventListener("click", async () => {
+    const reason = (document.getElementById("detailOverrideReason")?.value || "").trim();
+    if (reason.length < 5) {
+      if (typeof showToast === "function") showToast("En az 5 karakterlik gerekçe yazın.", "warning");
+      return;
+    }
+    const res = await fetch(`${ORDERS_API_URL}/${orderId}/delivery-code/override`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ reason }),
+    });
+    if (handleUnauthorized(res)) return;
+    const p = await safeJson(res);
+    if (!res.ok) {
+      if (typeof showToast === "function") showToast((p && p.message) || "İstisna uygulanamadı.", "error");
+      return;
+    }
+    if (typeof showToast === "function") showToast("Teslimat gerekçeli istisna ile tamamlandı.", "success");
+    closeDetail();
+    await fetchOrders(true);
+  });
+
   state.detailOpen = true;
-  dialog.showModal();
+  if (!dialog.open) dialog.showModal();
 }
 
 function renderAddressDetail(address) {

@@ -42,3 +42,11 @@ func AdminOrdersPage(c *gin.Context) {
 func AdminImagesPage(c *gin.Context) {
 	c.HTML(200, "images.html", adminPageData("Ürün Görselleri (AI)", "Katalog / Görsel Denetim ve Üretim"))
 }
+
+func AdminCouriersPage(c *gin.Context) {
+	c.HTML(200, "couriers.html", adminPageData("Kuryeler", "Teslimat / Kurye Yönetimi"))
+}
+
+func AdminDeliveriesPage(c *gin.Context) {
+	c.HTML(200, "deliveries.html", adminPageData("Aktif Teslimatlar", "Teslimat / Canlı Teslimat Takibi"))
+}
