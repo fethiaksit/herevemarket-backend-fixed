@@ -59,8 +59,10 @@ type LoginResponseUser struct {
 }
 
 type LoginRequest struct {
-	Email    string `json:"email" binding:"required"`
-	Password string `json:"password" binding:"required"`
+	Email      string `json:"email"`
+	Phone      string `json:"phone"`
+	Identifier string `json:"identifier"`
+	Password   string `json:"password" binding:"required"`
 }
 
 type RefreshRequest struct {
@@ -135,6 +137,136 @@ func findAccountByEmail(ctx context.Context, db *mongo.Database, email string) (
 
 	var customer models.Customer
 	err = db.Collection("customers").FindOne(ctx, bson.M{"email": normalized}).Decode(&customer)
+	if err == nil {
+		name := strings.TrimSpace(customer.Name)
+		if name == "" {
+			name = strings.TrimSpace(strings.TrimSpace(customer.FirstName) + " " + strings.TrimSpace(customer.LastName))
+		}
+		if name == "" {
+			name = "Kullanıcı"
+		}
+		role := strings.TrimSpace(customer.Role)
+		if role == "" || role == "user" {
+			role = "customer"
+		}
+		return &UnifiedAccount{
+			ID:           customer.ID,
+			Email:        customer.Email,
+			PasswordHash: customer.PasswordHash,
+			Name:         name,
+			FirstName:    customer.FirstName,
+			LastName:     customer.LastName,
+			Phone:        customer.Phone,
+			Role:         role,
+			IsActive:     customer.IsActive,
+			Addresses:    customer.Addresses,
+			Favorites:    customer.Favorites,
+			Collection:   "customers",
+			CreatedAt:    customer.CreatedAt,
+			UpdatedAt:    customer.UpdatedAt,
+		}, nil
+	}
+	if err != mongo.ErrNoDocuments {
+		return nil, err
+	}
+
+	return nil, mongo.ErrNoDocuments
+}
+
+func extractDigitsOnly(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func buildPhoneLookupVariants(raw string) []string {
+	trimmed := strings.TrimSpace(raw)
+	digits := extractDigitsOnly(trimmed)
+	if len(digits) < 10 {
+		return nil
+	}
+
+	// Normalize to canonical 10-digit Turkish mobile/landline subscriber number when possible
+	core10 := digits
+	if len(digits) == 12 && strings.HasPrefix(digits, "90") {
+		core10 = digits[2:]
+	} else if len(digits) == 11 && strings.HasPrefix(digits, "0") {
+		core10 = digits[1:]
+	} else if len(digits) == 13 && strings.HasPrefix(digits, "090") {
+		core10 = digits[3:]
+	}
+
+	seen := map[string]struct{}{}
+	var variants []string
+	add := func(v string) {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			return
+		}
+		if _, ok := seen[v]; !ok {
+			seen[v] = struct{}{}
+			variants = append(variants, v)
+		}
+	}
+
+	add(trimmed)
+	add(digits)
+	if len(core10) == 10 {
+		add(core10)
+		add("0" + core10)
+		add("90" + core10)
+		add("+90" + core10)
+		add(fmt.Sprintf("0%s %s %s %s", core10[0:3], core10[3:6], core10[6:8], core10[8:10]))
+		add(fmt.Sprintf("+90 %s %s %s %s", core10[0:3], core10[3:6], core10[6:8], core10[8:10]))
+	}
+	return variants
+}
+
+func findAccountByPhone(ctx context.Context, db *mongo.Database, rawPhone string) (*UnifiedAccount, error) {
+	variants := buildPhoneLookupVariants(rawPhone)
+	if len(variants) == 0 {
+		return nil, mongo.ErrNoDocuments
+	}
+
+	filter := bson.M{"phone": bson.M{"$in": variants}}
+
+	var user models.User
+	err := db.Collection("users").FindOne(ctx, filter).Decode(&user)
+	if err == nil {
+		isActive := true
+		if user.IsActive != nil {
+			isActive = *user.IsActive
+		}
+		role := strings.TrimSpace(user.Role)
+		if role == "" || role == "user" {
+			role = "customer"
+		}
+		return &UnifiedAccount{
+			ID:           user.ID,
+			Email:        user.Email,
+			PasswordHash: user.PasswordHash,
+			Name:         user.Name,
+			Phone:        user.Phone,
+			Role:         role,
+			IsActive:     isActive,
+			Addresses:    user.Addresses,
+			Favorites:    user.Favorites,
+			Collection:   "users",
+			CreatedAt:    user.CreatedAt,
+			UpdatedAt:    user.UpdatedAt,
+		}, nil
+	}
+	if err != mongo.ErrNoDocuments {
+		return nil, err
+	}
+
+	var customer models.Customer
+	err = db.Collection("customers").FindOne(ctx, filter).Decode(&customer)
 	if err == nil {
 		name := strings.TrimSpace(customer.Name)
 		if name == "" {
@@ -343,28 +475,42 @@ func Login(db *mongo.Database, jwtSecret string, accessTTL, refreshTTL time.Dura
 
 		var req LoginRequest
 		if err := c.ShouldBindJSON(&req); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "VALIDATION_ERROR", "message": "E-posta ve şifre zorunludur."})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "VALIDATION_ERROR", "message": "E-posta/telefon ve şifre zorunludur."})
 			return
 		}
 
-		email := strings.ToLower(strings.TrimSpace(req.Email))
-		if email == "" || strings.TrimSpace(req.Password) == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "VALIDATION_ERROR", "message": "E-posta ve şifre zorunludur."})
+		rawIdentifier := strings.TrimSpace(req.Identifier)
+		if rawIdentifier == "" {
+			rawIdentifier = strings.TrimSpace(req.Email)
+		}
+		if rawIdentifier == "" {
+			rawIdentifier = strings.TrimSpace(req.Phone)
+		}
+		if rawIdentifier == "" || strings.TrimSpace(req.Password) == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "VALIDATION_ERROR", "message": "E-posta/telefon ve şifre zorunludur."})
 			return
 		}
 
 		// Prevent bcrypt 72-byte truncation collisions and oversized DoS payloads
 		if len([]byte(req.Password)) > MaxBcryptPasswordBytes {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "INVALID_CREDENTIALS", "message": "E-posta veya şifre hatalı."})
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "INVALID_CREDENTIALS", "message": "E-posta/telefon veya şifre hatalı."})
 			return
 		}
 
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 		defer cancel()
 
-		account, err := findAccountByEmail(ctx, db, email)
+		var (
+			account *UnifiedAccount
+			err     error
+		)
+		if strings.Contains(rawIdentifier, "@") {
+			account, err = findAccountByEmail(ctx, db, strings.ToLower(rawIdentifier))
+		} else {
+			account, err = findAccountByPhone(ctx, db, rawIdentifier)
+		}
 		if err == mongo.ErrNoDocuments {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "INVALID_CREDENTIALS", "message": "E-posta veya şifre hatalı."})
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "INVALID_CREDENTIALS", "message": "E-posta/telefon veya şifre hatalı."})
 			return
 		}
 		if err != nil {
@@ -378,7 +524,7 @@ func Login(db *mongo.Database, jwtSecret string, accessTTL, refreshTTL time.Dura
 		}
 
 		if err := bcrypt.CompareHashAndPassword([]byte(account.PasswordHash), []byte(req.Password)); err != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "INVALID_CREDENTIALS", "message": "E-posta veya şifre hatalı."})
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "INVALID_CREDENTIALS", "message": "E-posta/telefon veya şifre hatalı."})
 			return
 		}
 
@@ -739,6 +885,7 @@ func registerCustomer(c *gin.Context, db *mongo.Database, req RegisterRequest, j
 			"firstName": firstName,
 			"lastName":  lastName,
 			"email":     email,
+			"phone":     customer.Phone,
 			"role":      "customer",
 		},
 	})
@@ -818,6 +965,7 @@ func registerUser(c *gin.Context, db *mongo.Database, req RegisterUserRequest, j
 			"id":    id.Hex(),
 			"name":  name,
 			"email": email,
+			"phone": user.Phone,
 			"role":  "customer",
 		},
 	})
