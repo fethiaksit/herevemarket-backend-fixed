@@ -98,6 +98,7 @@ func SetupRouter(db *mongo.Database, env config.Config) *gin.Engine {
 	r.GET("/admin/campaigns", handlers.AdminCampaignsPage)
 	r.GET("/admin/notifications", handlers.AdminNotificationsPage)
 	r.GET("/admin/coupons", handlers.AdminCouponsPage)
+	r.GET("/admin/customers", handlers.AdminCustomersPage)
 
 	authLimiter := middleware.NewIPRateLimiter(time.Minute, 20)
 	guestOrderLimiter := middleware.NewIPRateLimiter(time.Minute, 15)
@@ -237,6 +238,12 @@ func SetupRouter(db *mongo.Database, env config.Config) *gin.Engine {
 		admin.PUT("/coupons/:id", handlers.AdminUpdateCoupon(db))
 		admin.PATCH("/coupons/:id/status", handlers.AdminToggleCouponStatus(db))
 		admin.DELETE("/coupons/:id", handlers.AdminDeleteCoupon(db))
+
+		admin.GET("/customers/segment-rules", handlers.AdminGetSegmentRules(db))
+		admin.PUT("/customers/segment-rules", handlers.AdminUpdateSegmentRules(db))
+		admin.GET("/customers", handlers.AdminListCustomers(db))
+		admin.GET("/customers/:id", handlers.AdminGetCustomerByID(db))
+		admin.PATCH("/customers/:id/status", handlers.AdminUpdateCustomerStatus(db))
 	}
 
 	// Courier Auth & Protected Delivery API Group (FAZ 03.2 / 03.3)

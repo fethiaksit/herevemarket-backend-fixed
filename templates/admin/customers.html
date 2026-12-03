@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Her Eve Market Admin — Müşteri Yönetimi</title>
+  <link rel="icon" type="image/png" href="/public/admin/assets/favicon.png" />
+  <link rel="stylesheet" href="/public/admin/admin.css" />
+</head>
+<body>
+  <div class="hm-app-shell">
+    {{ template "hm_sidebar" . }}
+    <div class="hm-main-wrapper">
+      {{ template "hm_topbar" . }}
+
+      <main class="hm-content">
+        <div class="hm-page-header">
+          <div class="hm-page-header-info">
+            <h2>Müşteri Yönetimi</h2>
+            <p>Üye profillerini, tamamlanan alışveriş hacimlerini, pazarlama izinlerini ve müşteri segmentlerini yönetin</p>
+          </div>
+          <div class="hm-page-actions">
+            <span id="customersUpdatedAt" class="muted">Yükleniyor...</span>
+            <button type="button" id="refreshCustomersBtn" class="small ghost">Yenile</button>
+          </div>
+        </div>
+
+        <div class="hm-kpi-grid">
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Yeni Müşteriler</span></div>
+            <div class="hm-kpi-value" id="segNewCount" style="color:var(--hm-info);">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Düzenli Müşteriler</span></div>
+            <div class="hm-kpi-value" id="segRegularCount" style="color:var(--hm-primary);">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Uzun Süredir Sipariş Vermeyenler</span></div>
+            <div class="hm-kpi-value" id="segInactiveCount" style="color:var(--hm-warning);">-</div>
+          </div>
+          <div class="hm-kpi-card">
+            <div class="hm-kpi-top"><span class="hm-kpi-label">Yüksek Alışveriş Hacmi</span></div>
+            <div class="hm-kpi-value" id="segHighValueCount">-</div>
+          </div>
+        </div>
+
+        <section>
+          <div class="grid-two" style="margin-bottom:14px;">
+            <div class="hm-field" style="margin:0;">
+              <label>Arama (Ad, E-posta, Telefon)</label>
+              <input id="custSearchInput" placeholder="Müşteri ara..." />
+            </div>
+            <div class="grid-two" style="margin:0;">
+              <div class="hm-field" style="margin:0;">
+                <label>Müşteri Grubu</label>
+                <select id="custSegmentSelect">
+                  <option value="">Tümü</option>
+                  <option value="new_customers">Yeni Müşteriler</option>
+                  <option value="regular_customers">Düzenli Müşteriler</option>
+                  <option value="inactive_customers">Uzun Süredir Sipariş Vermeyenler</option>
+                  <option value="high_value_customers">Yüksek Hacimli Müşteriler</option>
+                </select>
+              </div>
+              <div class="hm-field" style="margin:0;">
+                <label>Pazarlama İzni</label>
+                <select id="custConsentSelect">
+                  <option value="">Tümü</option>
+                  <option value="true">Ticari İleti İzni Açık</option>
+                  <option value="false">İzni Kapalı</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="hm-table-container">
+            <table class="hm-table">
+              <thead>
+                <tr>
+                  <th>Müşteri</th>
+                  <th>Üyelik Tarihi</th>
+                  <th>Sipariş / Tamamlanan Harcama</th>
+                  <th>Son Sipariş</th>
+                  <th>Gruplar &amp; Pazarlama İzni</th>
+                  <th>Hesap Durumu</th>
+                  <th>İşlem</th>
+                </tr>
+              </thead>
+              <tbody id="customersTableBody">
+                <tr><td colspan="7" class="muted">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;">
+            <span id="custPaginationInfo" class="muted"></span>
+            <div style="display:flex;gap:6px;">
+              <button type="button" id="custPrevBtn" class="small ghost">← Önceki</button>
+              <button type="button" id="custNextBtn" class="small ghost">Sonraki →</button>
+            </div>
+          </div>
+        </section>
+
+        <div class="grid-two" style="margin-top:20px;">
+          <section>
+            <h3 style="margin:0 0 12px;font-size:16px;">Müşteri Sipariş Geçmişi Detayı</h3>
+            <div id="customerDetailBox" class="muted">Listeden bir müşterinin "Detay" butonuna tıklayın.</div>
+          </section>
+
+          <section>
+            <h3 style="margin:0 0 12px;font-size:16px;">Müşteri Grup Kriterleri Yönetimi</h3>
+            <form id="segmentRulesForm">
+              <div class="grid-two">
+                <div class="hm-field">
+                  <label>Yeni Müşteri Süresi (Gün)</label>
+                  <input type="number" min="1" id="ruleNewDays" value="14" required />
+                </div>
+                <div class="hm-field">
+                  <label>Düzenli Müşteri Min. Tamamlanan Sipariş</label>
+                  <input type="number" min="1" id="ruleRegularOrders" value="3" required />
+                </div>
+              </div>
+              <div class="grid-two">
+                <div class="hm-field">
+                  <label>Pasifleşme Süresi (Siparişsiz Gün)</label>
+                  <input type="number" min="1" id="ruleInactiveDays" value="30" required />
+                </div>
+                <div class="hm-field">
+                  <label>Yüksek Hacim Eşiği (Tamamlanan TL)</label>
+                  <input type="number" step="1" min="1" id="ruleHighValueSpend" value="1500" required />
+                </div>
+              </div>
+              <button type="submit">Grup Kriterlerini Güncelle</button>
+              <div id="segmentRulesMsg" class="muted" style="margin-top:8px;"></div>
+            </form>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="/public/admin/admin.js"></script>
+  <script src="/public/admin/customers.js"></script>
+</body>
+</html>
