@@ -9,12 +9,23 @@ import (
 
 	"backend/internal/config"
 	"backend/internal/database"
+	"backend/internal/erp"
 	"backend/internal/handlers"
 	"backend/internal/middleware"
 )
 
 func main() {
 	config.Load()
+	var centralClient *erp.Client
+	if flag := os.Getenv("CENTRAL_ERP_ENABLED"); flag != "" && flag != "false" && flag != "true" {
+		log.Fatal("CENTRAL_ERP_ENABLED must be true or false")
+	} else if flag == "true" {
+		var err error
+		centralClient, err = erp.NewClient(erp.Config{BaseURL: os.Getenv("ERP_BASE_URL"), Token: os.Getenv("ERP_SERVICE_TOKEN"), AllowLocalHTTP: os.Getenv("ERP_ALLOW_LOCAL_HTTP") == "true"})
+		if err != nil {
+			log.Fatal(err)
+		}
+	}
 
 	client, err := database.Connect(config.AppEnv.MongoURI)
 	if err != nil {
@@ -85,11 +96,24 @@ func main() {
 		config.AppEnv.RefreshTokenTTL,
 	))
 
-	r.GET("/products", handlers.GetProducts(db))
-	r.GET("/categories", handlers.GetCategories(db))
-	r.GET("/products/campaign", handlers.GetCampaignProducts(db))
-	r.GET("/products/:id", handlers.GetPublicProduct(db))
-	r.POST("/orders", handlers.CreateOrder(db, config.AppEnv.JWTSecret))
+	if centralClient != nil {
+		catalog := handlers.NewCentralCatalogHandler(centralClient, db)
+		r.GET("/products", catalog.List)
+		r.GET("/products/campaign", catalog.Campaigns)
+		r.GET("/products/campaigns", catalog.Campaigns)
+		r.GET("/products/:id", catalog.Get)
+		r.GET("/categories", catalog.Categories)
+		// Central checkout is fail-closed until the PostgreSQL reservation/outbox
+		// path is installed. Never fall through to Mongo stock writes.
+		r.POST("/orders", func(c *gin.Context) { c.JSON(503, gin.H{"success": false, "message": "central checkout unavailable"}) })
+	} else {
+		r.GET("/products", handlers.GetProducts(db))
+		r.GET("/categories", handlers.GetCategories(db))
+		r.GET("/products/campaign", handlers.GetCampaignProducts(db))
+		r.GET("/products/campaigns", handlers.GetCampaignProducts(db))
+		r.GET("/products/:id", handlers.GetPublicProduct(db))
+		r.POST("/orders", handlers.CreateOrder(db, config.AppEnv.JWTSecret))
+	}
 
 	user := r.Group("/user")
 	user.Use(middleware.UserAuth(config.AppEnv.JWTSecret))
@@ -101,25 +125,42 @@ func main() {
 		user.PUT("/addresses/:id", handlers.UpdateUserAddress(db))
 		user.DELETE("/addresses/:id", handlers.DeleteUserAddress(db))
 
-		user.GET("/favorites", handlers.GetUserFavorites(db))
-		user.POST("/favorites", handlers.AddUserFavorite(db))
-		user.DELETE("/favorites/:productId", handlers.DeleteUserFavorite(db))
+		if centralClient != nil {
+			catalog := handlers.NewCentralCatalogHandler(centralClient, db)
+			user.GET("/favorites", catalog.Favorites)
+			user.POST("/favorites", catalog.AddFavorite)
+			user.DELETE("/favorites/:productId", catalog.DeleteFavorite)
+		} else {
+			user.GET("/favorites", handlers.GetUserFavorites(db))
+			user.POST("/favorites", handlers.AddUserFavorite(db))
+			user.DELETE("/favorites/:productId", handlers.DeleteUserFavorite(db))
+		}
 	}
 
 	admin := r.Group("/admin/api")
 	admin.Use(middleware.AdminAuth(config.AppEnv.JWTSecret))
+	if centralClient != nil {
+		admin.Use(handlers.CentralCatalogOwnership())
+	}
 	{
 		admin.GET("/me", func(c *gin.Context) {
 			c.JSON(200, gin.H{"ok": true})
 		})
 
-		admin.GET("/products", handlers.GetAllProducts(db))
-		admin.GET("/products/:id", handlers.GetProductByID(db))
+		if centralClient != nil {
+			catalog := handlers.NewCentralCatalogHandler(centralClient, db)
+			admin.GET("/products", catalog.List)
+			admin.GET("/products/:id", catalog.Get)
+			admin.GET("/categories", catalog.Categories)
+		} else {
+			admin.GET("/products", handlers.GetAllProducts(db))
+			admin.GET("/products/:id", handlers.GetProductByID(db))
+			admin.GET("/categories", handlers.GetAllCategories(db))
+		}
 		admin.POST("/products", handlers.CreateProduct(db))
 		admin.PUT("/products/:id", handlers.UpdateProduct(db))
 		admin.DELETE("/products/:id", handlers.DeleteProduct(db))
 
-		admin.GET("/categories", handlers.GetAllCategories(db))
 		admin.POST("/categories", handlers.CreateCategory(db))
 		admin.PUT("/categories/:id", handlers.UpdateCategory(db))
 		admin.DELETE("/categories/:id", handlers.DeleteCategory(db))
