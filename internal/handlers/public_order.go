@@ -1,11 +1,9 @@
 package handlers
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"log"
 	"net/http"
 	"strings"
@@ -92,18 +90,10 @@ func CreateOrder(db *mongo.Database, jwtSecret string) gin.HandlerFunc {
 		}
 
 		var req createOrderRequest
-		rawBody, readErr := io.ReadAll(c.Request.Body)
-		if readErr != nil {
-			respondOrderError(c, http.StatusBadRequest, "Unable to read request body")
-			return
-		}
-		c.Request.Body = io.NopCloser(bytes.NewBuffer(rawBody))
 		if err := c.ShouldBindJSON(&req); err != nil {
-			log.Printf("[ORDER] [DEBUG] invalid order payload: %s", strings.TrimSpace(string(rawBody)))
 			respondOrderError(c, http.StatusBadRequest, "Invalid JSON format or missing required fields")
 			return
 		}
-		log.Printf("[ORDER] [DEBUG] received order payload: %s", strings.TrimSpace(string(rawBody)))
 
 		if validationErr := validateCreateOrderRequest(req); validationErr != nil {
 			respondOrderError(c, http.StatusBadRequest, validationErr.Error())
@@ -117,28 +107,7 @@ func CreateOrder(db *mongo.Database, jwtSecret string) gin.HandlerFunc {
 			return
 		}
 
-		resolvedItems, err := resolveOrderItems(c.Request.Context(), db, req.Items)
-		if err != nil {
-			var stockErr outOfStockError
-			if errors.As(err, &stockErr) {
-				respondOrderError(c, http.StatusBadRequest, "Stok yetersiz")
-				return
-			}
-			var notFoundErr productNotFoundError
-			if errors.As(err, &notFoundErr) {
-				respondOrderError(c, http.StatusBadRequest, "Ürün bulunamadı")
-				return
-			}
-			respondOrderError(c, http.StatusBadRequest, err.Error())
-			return
-		}
-
-		order, err := buildOrderFromResolvedItems(req, resolvedItems)
-		if err != nil {
-			respondOrderError(c, http.StatusBadRequest, err.Error())
-			return
-		}
-		order.UserID = userID
+		var order models.Order
 
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 		defer cancel()
@@ -152,6 +121,17 @@ func CreateOrder(db *mongo.Database, jwtSecret string) gin.HandlerFunc {
 
 		var orderID primitive.ObjectID
 		_, err = session.WithTransaction(ctx, func(sessCtx mongo.SessionContext) (interface{}, error) {
+			// Resolve and price again on every transaction retry. Prices read before
+			// the transaction are not an authoritative checkout snapshot.
+			resolvedItems, err := resolveOrderItems(sessCtx, db, req.Items)
+			if err != nil {
+				return nil, err
+			}
+			order, err = buildOrderFromResolvedItems(req, resolvedItems)
+			if err != nil {
+				return nil, err
+			}
+			order.UserID = userID
 			for _, item := range order.Items {
 				var rawProduct bson.M
 				err := db.Collection("products").FindOne(
@@ -159,6 +139,7 @@ func CreateOrder(db *mongo.Database, jwtSecret string) gin.HandlerFunc {
 					bson.M{
 						"_id":       item.ProductID,
 						"isDeleted": bson.M{"$ne": true},
+						"isActive":  bson.M{"$ne": false},
 					},
 				).Decode(&rawProduct)
 				if err == mongo.ErrNoDocuments {
@@ -183,6 +164,7 @@ func CreateOrder(db *mongo.Database, jwtSecret string) gin.HandlerFunc {
 				filter := bson.M{
 					"_id":       item.ProductID,
 					"isDeleted": bson.M{"$ne": true},
+					"isActive":  bson.M{"$ne": false},
 					"stock":     bson.M{"$gte": item.Quantity},
 				}
 				update := bson.M{"$inc": bson.M{"stock": -item.Quantity}}
@@ -228,7 +210,7 @@ func CreateOrder(db *mongo.Database, jwtSecret string) gin.HandlerFunc {
 		}
 
 		if userID != nil {
-			log.Println("[ORDER] [INFO] order created for user:", userID.Hex())
+			log.Println("[ORDER] [INFO] authenticated order created")
 		} else {
 			log.Println("[ORDER] [INFO] guest order created")
 		}
@@ -263,7 +245,7 @@ func resolveOrderItems(ctx context.Context, db *mongo.Database, reqItems []creat
 		var rawProduct bson.M
 		err = db.Collection("products").FindOne(
 			ctx,
-			bson.M{"_id": productID, "isDeleted": bson.M{"$ne": true}},
+			bson.M{"_id": productID, "isDeleted": bson.M{"$ne": true}, "isActive": bson.M{"$ne": false}},
 		).Decode(&rawProduct)
 		if err == mongo.ErrNoDocuments {
 			return nil, productNotFoundError{ProductID: productID}
@@ -305,14 +287,18 @@ func buildOrderFromResolvedItems(req createOrderRequest, items []models.OrderIte
 		return models.Order{}, errors.New("invalid payment method")
 	}
 
-	var total float64
+	var totalCents int64
 	for _, item := range items {
-		total += item.Price * float64(item.Quantity)
+		cents, err := orderPriceCents(item.Price)
+		if err != nil || item.Quantity <= 0 || int64(item.Quantity) > (maxOrderCents-totalCents)/cents {
+			return models.Order{}, errors.New("invalid stored price or order total")
+		}
+		totalCents += cents * int64(item.Quantity)
 	}
 
 	return models.Order{
 		Items:         items,
-		TotalPrice:    total,
+		TotalPrice:    float64(totalCents) / 100,
 		Customer:      models.OrderCustomer(*req.Customer),
 		PaymentMethod: req.PaymentMethod.ID,
 		Status:        "pending",
@@ -331,9 +317,6 @@ func validateCreateOrderRequest(req createOrderRequest) error {
 		}
 		if item.Quantity <= 0 {
 			return errors.New("quantity must be greater than zero for each item")
-		}
-		if item.Price == nil || *item.Price <= 0 {
-			return errors.New("price must be greater than zero for each item")
 		}
 	}
 
