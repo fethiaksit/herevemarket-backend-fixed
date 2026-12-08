@@ -162,6 +162,10 @@ func (c *Client) adapt(raw storeProduct) (Product, error) {
 }
 
 func (c *Client) request(ctx context.Context, method, path string, query url.Values, body io.Reader, result interface{}) error {
+	return c.requestWithHeaders(ctx, method, path, query, body, nil, result)
+}
+
+func (c *Client) requestWithHeaders(ctx context.Context, method, path string, query url.Values, body io.Reader, headers map[string]string, result interface{}) error {
 	target := *c.base
 	target.Path = path
 	target.RawQuery = query.Encode()
@@ -171,6 +175,9 @@ func (c *Client) request(ctx context.Context, method, path string, query url.Val
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Accept", "application/json")
+	for key, value := range headers {
+		req.Header.Set(key, value)
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -182,8 +189,22 @@ func (c *Client) request(ctx context.Context, method, path string, query url.Val
 	if res.StatusCode == http.StatusNotFound {
 		return ErrNotFound
 	}
+	if res.StatusCode == 400 || res.StatusCode == 409 || res.StatusCode == 429 {
+		var rejected struct {
+			Code string `json:"code"`
+		}
+		_ = json.NewDecoder(io.LimitReader(res.Body, 2048)).Decode(&rejected)
+		allowed := map[string]bool{"INSUFFICIENT_STOCK": true, "IDEMPOTENCY_CONFLICT": true, "PRICE_CHANGED": true, "INVALID_ORDER": true, "INVALID_TRANSITION": true, "RATE_LIMIT": true}
+		if !allowed[rejected.Code] {
+			rejected.Code = "INVALID_REQUEST"
+		}
+		return &APIError{Status: res.StatusCode, Code: rejected.Code}
+	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return fmt.Errorf("%w (HTTP %d)", ErrUnavailable, res.StatusCode)
+	}
+	if result == nil {
+		return nil
 	}
 	decoder := json.NewDecoder(io.LimitReader(res.Body, 4<<20))
 	decoder.UseNumber()

@@ -55,30 +55,42 @@ func (h *CentralCatalogHandler) list(c *gin.Context, campaigns bool) {
 // ResolveProduct reads only explicitly reviewed migration mappings for old IDs.
 // Unmatched favorites/orders are preserved, never guessed or automatically deleted.
 func (h *CentralCatalogHandler) ResolveProduct(ctx context.Context, id string) (erp.Product, error) {
+	canonical, err := h.CentralProductID(ctx, id)
+	if err != nil {
+		return erp.Product{}, err
+	}
+	return h.Client.Product(ctx, canonical)
+}
+
+func (h *CentralCatalogHandler) CentralProductID(ctx context.Context, id string) (string, error) {
+	if erp.ValidProductID(id) {
+		return id, nil
+	}
 	if _, err := primitive.ObjectIDFromHex(id); err != nil {
-		return h.Client.Product(ctx, id)
+		return "", erp.ErrNotFound
 	}
 	if h.DB == nil {
-		return erp.Product{}, erp.ErrNotFound
+		return "", erp.ErrNotFound
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	cursor, err := h.DB.Collection("central_product_mappings").Find(ctx, bson.M{"mongo_id": id, "reviewed": true}, options.Find().SetLimit(2))
 	if err != nil {
-		return erp.Product{}, erp.ErrUnavailable
+		return "", erp.ErrUnavailable
 	}
 	defer cursor.Close(ctx)
-	var mappings []struct {
+	var rows []struct {
 		ERPID string `bson:"erp_id"`
 	}
-	if err = cursor.All(ctx, &mappings); err != nil {
-		return erp.Product{}, erp.ErrUnavailable
+	if err = cursor.All(ctx, &rows); err != nil {
+		return "", erp.ErrUnavailable
 	}
-	if len(mappings) != 1 {
-		return erp.Product{}, erp.ErrNotFound
+	if len(rows) != 1 || !erp.ValidProductID(rows[0].ERPID) {
+		return "", erp.ErrNotFound
 	}
-	return h.Client.Product(ctx, mappings[0].ERPID)
+	return rows[0].ERPID, nil
 }
+
 func (h *CentralCatalogHandler) Get(c *gin.Context) {
 	product, err := h.ResolveProduct(c.Request.Context(), c.Param("id"))
 	if err != nil {

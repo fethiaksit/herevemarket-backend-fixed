@@ -30,9 +30,12 @@ type createOrderItemRequest struct {
 }
 
 type createOrderCustomerRequest struct {
-	Title  string `json:"title" binding:"required"`
-	Detail string `json:"detail" binding:"required"`
-	Note   string `json:"note"`
+	Title    string `json:"title" binding:"required"`
+	Detail   string `json:"detail" binding:"required"`
+	Note     string `json:"note"`
+	FullName string `json:"fullName"`
+	Phone    string `json:"phone"`
+	Email    string `json:"email"`
 }
 
 type createOrderPaymentMethodRequest struct {

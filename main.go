@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"os"
@@ -46,13 +47,21 @@ func main() {
 		log.Printf("⚠️ order index warning: %v", err)
 	}
 
+	var centralOrders *handlers.CentralOrderHandler
+	if centralClient != nil {
+		if err := database.EnsureCentralOrderIndexes(db); err != nil {
+			log.Fatal("central order indexes could not be verified")
+		}
+		centralOrders = handlers.NewCentralOrderHandler(centralClient, db)
+		go centralOrders.RunOutbox(context.Background())
+	}
 	r := gin.Default()
 	r.Use(func(c *gin.Context) {
 		origin := c.GetHeader("Origin")
-		if origin == "https://api.herevemarket.com" || origin == "https://siparisler.herevemarket.com" {
+		if origin == "https://api.herevemarket.com" || origin == "https://siparisler.herevemarket.com" || origin == "https://herevemarket.com" || origin == "https://www.herevemarket.com" {
 			c.Header("Access-Control-Allow-Origin", origin)
 			c.Header("Access-Control-Allow-Credentials", "true")
-			c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Accept, Authorization")
+			c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Accept, Authorization, Idempotency-Key, X-Order-Source")
 			c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		}
 
@@ -103,9 +112,8 @@ func main() {
 		r.GET("/products/campaigns", catalog.Campaigns)
 		r.GET("/products/:id", catalog.Get)
 		r.GET("/categories", catalog.Categories)
-		// Central checkout is fail-closed until the PostgreSQL reservation/outbox
-		// path is installed. Never fall through to Mongo stock writes.
-		r.POST("/orders", func(c *gin.Context) { c.JSON(503, gin.H{"success": false, "message": "central checkout unavailable"}) })
+		r.POST("/orders", centralOrders.Create(config.AppEnv.JWTSecret))
+		r.POST("/public/orders", centralOrders.Create(config.AppEnv.JWTSecret))
 	} else {
 		r.GET("/products", handlers.GetProducts(db))
 		r.GET("/categories", handlers.GetCategories(db))
@@ -167,9 +175,14 @@ func main() {
 
 		admin.GET("/orders", handlers.AdminGetOrders(db))
 		admin.GET("/orders/:id", handlers.AdminGetOrderByID(db))
-		admin.PUT("/orders/:id/status", handlers.AdminUpdateOrderStatus(db))
-
-		admin.DELETE("/orders/:id", handlers.DeleteOrder(db))
+		if centralOrders != nil {
+			admin.PUT("/orders/:id/status", centralOrders.AdminStatus)
+			admin.POST("/orders/:id/collect", centralOrders.AdminCollect)
+			admin.DELETE("/orders/:id", centralOrders.AdminDelete)
+		} else {
+			admin.PUT("/orders/:id/status", handlers.AdminUpdateOrderStatus(db))
+			admin.DELETE("/orders/:id", handlers.DeleteOrder(db))
+		}
 	}
 	port := os.Getenv("PORT")
 	if port == "" {
