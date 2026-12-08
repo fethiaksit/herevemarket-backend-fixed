@@ -1,19 +1,20 @@
 <!doctype html>
 <html lang="tr">
 <head>
+  <meta name="admin-base-path" content="{{.BasePath}}">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Hereve Market Admin - Kategoriler</title>
-  <link rel="stylesheet" href="/public/admin/admin.css">
+  <link rel="stylesheet" href="{{.BasePath}}/public/admin/admin.css">
 </head>
 <body>
 <header>
   <div class="header-content">
     <h1>Hereve Market – Admin Panel</h1>
     <nav>
-      <a class="active" href="/admin/categories">Kategoriler</a>
-      <a href="/admin/products">Ürünler</a>
-      <a href="/admin/orders">Siparişler</a>
+      <a class="active" href="{{.BasePath}}/admin/categories">Kategoriler</a>
+      <a href="{{.BasePath}}/admin/products">Ürünler</a>
+      <a href="{{.BasePath}}/admin/orders">Siparişler</a>
       <button type="button" id="logoutButton">Çıkış</button>
     </nav>
   </div>
@@ -40,14 +41,14 @@
     </form>
   </section>
 </main>
-<script src="/public/admin/admin.js"></script>
+<script src="{{.BasePath}}/public/admin/admin.js"></script>
 <script>
   requireAuth();
 
   let selectedCategory = null;
 
   async function loadCategories() {
-    const res = await fetch("/admin/api/categories", { headers: authHeaders() });
+    const res = await fetch(adminPath("/admin/api/categories"), { headers: authHeaders() });
     if (handleUnauthorized(res)) return;
 
     const payload = await safeJson(res);
@@ -88,7 +89,7 @@
     event.preventDefault();
 
     const form = new FormData(event.target);
-    const res = await fetch("/admin/api/categories", {
+    const res = await fetch(adminPath("/admin/api/categories"), {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({ name: form.get("name"), isActive: true })
@@ -111,7 +112,7 @@
     }
 
     const form = new FormData(event.target);
-    const res = await fetch("/admin/api/categories/" + id, {
+    const res = await fetch(adminPath("/admin/api/categories/" + id), {
       method: "PUT",
       headers: authHeaders(),
       body: JSON.stringify({
@@ -134,7 +135,7 @@
       return;
     }
 
-    const res = await fetch("/admin/api/categories/" + id, {
+    const res = await fetch(adminPath("/admin/api/categories/" + id), {
       method: "DELETE",
       headers: authHeaders()
     });

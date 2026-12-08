@@ -2,10 +2,11 @@
 <html lang="tr">
 
 <head>
+  <meta name="admin-base-path" content="{{.BasePath}}">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Hereve Market Admin - Ürünler</title>
-  <link rel="stylesheet" href="/public/admin/admin.css">
+  <link rel="stylesheet" href="{{.BasePath}}/public/admin/admin.css">
 </head>
 
 <body>
@@ -13,9 +14,9 @@
     <div class="header-content">
       <h1>Hereve Market – Admin Panel</h1>
       <nav>
-        <a href="/admin/categories">Kategoriler</a>
-        <a class="active" href="/admin/products">Ürünler</a>
-        <a href="/admin/orders">Siparişler</a>
+        <a href="{{.BasePath}}/admin/categories">Kategoriler</a>
+        <a class="active" href="{{.BasePath}}/admin/products">Ürünler</a>
+        <a href="{{.BasePath}}/admin/orders">Siparişler</a>
         <button type="button" id="logoutButton">Çıkış</button>
       </nav>
     </div>
@@ -156,8 +157,8 @@
     </section>
   </main>
 
-  <script src="/public/admin/admin.js"></script>
-  <script src="/public/admin/products.js"></script>
+  <script src="{{.BasePath}}/public/admin/admin.js"></script>
+  <script src="{{.BasePath}}/public/admin/products.js"></script>
 </body>
 
 </html>

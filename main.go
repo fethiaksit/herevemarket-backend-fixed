@@ -19,6 +19,9 @@ import (
 
 func main() {
 	config.Load()
+	if base := os.Getenv("ADMIN_BASE_PATH"); base != "" && base != "/staging" {
+		log.Fatal("ADMIN_BASE_PATH must be empty or /staging")
+	}
 	var centralClient *erp.Client
 	if flag := os.Getenv("CENTRAL_ERP_ENABLED"); flag != "" && flag != "false" && flag != "true" {
 		log.Fatal("CENTRAL_ERP_ENABLED must be true or false")

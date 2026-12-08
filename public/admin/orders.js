@@ -1,6 +1,6 @@
 requireAuth();
 
-const ORDERS_API_URL = "/admin/api/orders";
+const ORDERS_API_URL = adminPath("/admin/api/orders");
 const AUTO_REFRESH_MS = 12000;
 const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
 const STATUS_VALUES = ["pending", "approved", "cancelled", "delivered"];

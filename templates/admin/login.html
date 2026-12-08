@@ -1,10 +1,11 @@
 <!doctype html>
 <html lang="tr">
 <head>
+  <meta name="admin-base-path" content="{{.BasePath}}">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Hereve Market – Admin Login</title>
-  <link rel="stylesheet" href="/public/admin/admin.css">
+  <link rel="stylesheet" href="{{.BasePath}}/public/admin/admin.css">
 </head>
 <body>
 
@@ -32,7 +33,7 @@
   </section>
 </main>
 
-<script src="/public/admin/admin.js"></script>
+<script src="{{.BasePath}}/public/admin/admin.js"></script>
 <script>
   // 🔐 Zaten login olmuşsa admin paneline gönder
   redirectIfAuthenticated();
@@ -47,7 +48,7 @@
     try {
       const formData = new FormData(form);
 
-      const res = await fetch("/admin/login", {
+      const res = await fetch(adminPath("/admin/login"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
