@@ -106,6 +106,7 @@ function renderEmpty(message) {
 }
 
 function orderActions(orderId, currentStatus, order = {}) {
+  if (order.erpOrderId && order.erpStatus) currentStatus = order.erpStatus;
   const wrap = document.createElement("div");
   wrap.className = "hm-action-group";
 

@@ -29,6 +29,7 @@ var centralOrderFilterStatuses = map[string]bool{"confirmed": true, "preparing":
 
 type adminOrderResponse struct {
 	ERPOrderID    string               `json:"erpOrderId,omitempty" bson:"erpOrderId"`
+	ERPStatus     string               `json:"erpStatus,omitempty" bson:"erpStatus"`
 	Source        string               `json:"source,omitempty" bson:"source"`
 	PaymentStatus string               `json:"paymentStatus,omitempty" bson:"paymentStatus"`
 	ID            primitive.ObjectID   `json:"id" bson:"_id"`
@@ -310,7 +311,12 @@ func buildAdminOrdersFilter(ctx context.Context, db *mongo.Database, c *gin.Cont
 		if _, ok := validOrderStatuses[status]; !ok && !centralOrderFilterStatuses[status] {
 			return nil, errors.New("invalid status filter")
 		}
-		filter["status"] = status
+		if status == "confirmed" {
+			filter["erpStatus"] = "confirmed"
+			filter["erpOrderId"] = bson.M{"$type": "string"}
+		} else {
+			filter["status"] = status
+		}
 	}
 
 	paymentMethod := strings.ToLower(strings.TrimSpace(c.Query("paymentMethod")))
@@ -378,6 +384,9 @@ func buildOrderCode(id primitive.ObjectID) string {
 func enrichAdminOrders(orders []adminOrderResponse) {
 	for i := range orders {
 		orders[i].OrderCode = buildOrderCode(orders[i].ID)
+		if orders[i].ERPOrderID != "" && orders[i].ERPStatus != "" {
+			orders[i].Status = orders[i].ERPStatus
+		}
 		orders[i].UserPhone = firstNonEmpty(orders[i].Customer.Phone, orders[i].UserPhone)
 	}
 }

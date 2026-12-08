@@ -79,7 +79,7 @@ func main() {
 		c.Next()
 	})
 	r.LoadHTMLGlob("templates/**/*")
-	r.Static("/public", "/app/public")
+	r.Static("/public", handlers.PublicDirectory())
 
 	r.GET("/", handlers.Home())
 	r.GET("/admin/login", handlers.AdminLoginPage)

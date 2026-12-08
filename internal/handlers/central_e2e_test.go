@@ -149,6 +149,11 @@ func TestCentralCheckoutAcrossRealERPProcess(t *testing.T) {
 		return fmt.Sprintf(`{"source":%q,"items":[{"productId":"1","quantity":%d,"price":0.01,"name":"forged"}],"totalPrice":%s,"customer":{"title":"Test","detail":"Test address","phone":"05550000000"},"paymentMethod":{"id":"cash"}}`, source, qty, total)
 	}
 	web := request("POST", "/orders", payload("WEB", 2, "17.00"), "web-e2e-key-00001", 201)
+	request("PUT", "/orders/"+web["orderId"].(string)+"/status", `{"status":"confirmed"}`, "", 200)
+	confirmed, _ := request("GET", "/orders?status=confirmed", "", "", 200)["data"].([]any)
+	if len(confirmed) != 1 || confirmed[0].(map[string]any)["status"] != "confirmed" {
+		t.Fatalf("canonical confirmed filter/DTO=%v", confirmed)
+	}
 	replay := request("POST", "/orders", payload("WEB", 2, "17.00"), "web-e2e-key-00001", 201)
 	if web["orderId"] != replay["orderId"] {
 		t.Fatal("retry created a new identity")

@@ -13,3 +13,11 @@ test('order details escape stored customer and product HTML', () => {
   assert.match(content.innerHTML,/&lt;img/);
   assert.match(content.innerHTML,/&lt;script/);
 });
+
+test('central confirmed status is selected despite legacy approved alias', () => {
+  const node = () => ({children:[],appendChild(child){this.children.push(child);},append(...children){this.children.push(...children);},addEventListener(){}});
+  const context = vm.createContext({requireAuth(){},window:{matchMedia:()=>({matches:false})},document:{addEventListener(){},createElement:node}});
+  vm.runInContext(readFileSync(new URL('../public/admin/orders.js',import.meta.url),'utf8'),context);
+  const controls=vm.runInContext('orderActions("id","approved",{erpOrderId:"central-id",erpStatus:"confirmed"})',context);
+  assert.equal(controls.children[1].children.find(option=>option.selected)?.value,'confirmed');
+});
