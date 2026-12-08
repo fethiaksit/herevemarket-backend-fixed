@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -40,6 +41,10 @@ func securityTestDB(t *testing.T) *mongo.Database {
 	uri := os.Getenv("MONGO_SECURITY_TEST_URI")
 	if uri == "" {
 		t.Skip("set MONGO_SECURITY_TEST_URI to a disposable local replica set")
+	}
+	u, parseErr := url.Parse(uri)
+	if parseErr != nil || u.Scheme != "mongodb" || u.Hostname() != "127.0.0.1" || u.Port() != "27029" || (u.Path != "" && u.Path != "/") {
+		t.Fatal("refusing Mongo tests outside dedicated local replica set on 127.0.0.1:27029")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

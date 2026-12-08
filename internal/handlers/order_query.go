@@ -25,7 +25,12 @@ var validOrderStatuses = map[string]struct{}{
 	"delivered": {},
 }
 
+var centralOrderFilterStatuses = map[string]bool{"confirmed": true, "preparing": true, "ready": true, "out_for_delivery": true}
+
 type adminOrderResponse struct {
+	ERPOrderID    string               `json:"erpOrderId,omitempty" bson:"erpOrderId"`
+	Source        string               `json:"source,omitempty" bson:"source"`
+	PaymentStatus string               `json:"paymentStatus,omitempty" bson:"paymentStatus"`
 	ID            primitive.ObjectID   `json:"id" bson:"_id"`
 	OrderCode     string               `json:"orderCode"`
 	UserID        *primitive.ObjectID  `json:"userId,omitempty" bson:"userId"`
@@ -264,8 +269,8 @@ func buildAdminOrderAddress(order adminOrderResponse, userMap map[primitive.Obje
 	if order.Customer.Title != "" || order.Customer.Detail != "" || order.Customer.Note != "" {
 		return &adminOrderAddress{
 			Title:    order.Customer.Title,
-			Name:     user.Name,
-			Phone:    firstNonEmpty(order.UserPhone, user.Phone),
+			Name:     firstNonEmpty(order.Customer.FullName, user.Name),
+			Phone:    firstNonEmpty(order.Customer.Phone, order.UserPhone, user.Phone),
 			FullText: order.Customer.Detail,
 			Note:     order.Customer.Note,
 		}
@@ -302,7 +307,7 @@ func buildAdminOrdersFilter(ctx context.Context, db *mongo.Database, c *gin.Cont
 
 	status := strings.ToLower(strings.TrimSpace(c.Query("status")))
 	if status != "" {
-		if _, ok := validOrderStatuses[status]; !ok {
+		if _, ok := validOrderStatuses[status]; !ok && !centralOrderFilterStatuses[status] {
 			return nil, errors.New("invalid status filter")
 		}
 		filter["status"] = status
@@ -373,6 +378,7 @@ func buildOrderCode(id primitive.ObjectID) string {
 func enrichAdminOrders(orders []adminOrderResponse) {
 	for i := range orders {
 		orders[i].OrderCode = buildOrderCode(orders[i].ID)
+		orders[i].UserPhone = firstNonEmpty(orders[i].Customer.Phone, orders[i].UserPhone)
 	}
 }
 

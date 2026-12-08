@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"log"
+	"net"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -56,6 +58,10 @@ func main() {
 		go centralOrders.RunOutbox(context.Background())
 	}
 	r := gin.Default()
+	_ = r.SetTrustedProxies([]string{"127.0.0.1", "::1"})
+	authLimit := middleware.RateLimit(10, time.Minute)
+	orderLimit := middleware.RateLimit(30, time.Minute)
+	catalogLimit := middleware.RateLimit(300, time.Minute)
 	r.Use(func(c *gin.Context) {
 		origin := c.GetHeader("Origin")
 		if origin == "https://api.herevemarket.com" || origin == "https://siparisler.herevemarket.com" || origin == "https://herevemarket.com" || origin == "https://www.herevemarket.com" {
@@ -81,8 +87,8 @@ func main() {
 	r.GET("/admin/products", handlers.AdminProductsPage)
 	r.GET("/admin/orders", handlers.AdminOrdersPage)
 
-	r.POST("/auth/register", handlers.Register(db, config.AppEnv.JWTSecret, config.AppEnv.AccessTokenTTL))
-	r.POST("/auth/login", handlers.Login(
+	r.POST("/auth/register", authLimit, handlers.Register(db, config.AppEnv.JWTSecret, config.AppEnv.AccessTokenTTL))
+	r.POST("/auth/login", authLimit, handlers.Login(
 		db,
 		config.AppEnv.JWTSecret,
 		config.AppEnv.AccessTokenTTL,
@@ -98,7 +104,7 @@ func main() {
 	))
 	r.POST("/auth/logout", handlers.Logout(db))
 
-	r.POST("/admin/login", handlers.AdminLogin(
+	r.POST("/admin/login", authLimit, handlers.AdminLogin(
 		db,
 		config.AppEnv.JWTSecret,
 		config.AppEnv.AccessTokenTTL,
@@ -107,20 +113,20 @@ func main() {
 
 	if centralClient != nil {
 		catalog := handlers.NewCentralCatalogHandler(centralClient, db)
-		r.GET("/products", catalog.List)
-		r.GET("/products/campaign", catalog.Campaigns)
-		r.GET("/products/campaigns", catalog.Campaigns)
-		r.GET("/products/:id", catalog.Get)
-		r.GET("/categories", catalog.Categories)
-		r.POST("/orders", centralOrders.Create(config.AppEnv.JWTSecret))
-		r.POST("/public/orders", centralOrders.Create(config.AppEnv.JWTSecret))
+		r.GET("/products", catalogLimit, catalog.List)
+		r.GET("/products/campaign", catalogLimit, catalog.Campaigns)
+		r.GET("/products/campaigns", catalogLimit, catalog.Campaigns)
+		r.GET("/products/:id", catalogLimit, catalog.Get)
+		r.GET("/categories", catalogLimit, catalog.Categories)
+		r.POST("/orders", orderLimit, centralOrders.Create(config.AppEnv.JWTSecret))
+		r.POST("/public/orders", orderLimit, centralOrders.Create(config.AppEnv.JWTSecret))
 	} else {
 		r.GET("/products", handlers.GetProducts(db))
 		r.GET("/categories", handlers.GetCategories(db))
 		r.GET("/products/campaign", handlers.GetCampaignProducts(db))
 		r.GET("/products/campaigns", handlers.GetCampaignProducts(db))
 		r.GET("/products/:id", handlers.GetPublicProduct(db))
-		r.POST("/orders", handlers.CreateOrder(db, config.AppEnv.JWTSecret))
+		r.POST("/orders", orderLimit, handlers.CreateOrder(db, config.AppEnv.JWTSecret))
 	}
 
 	user := r.Group("/user")
@@ -188,5 +194,7 @@ func main() {
 	if port == "" {
 		port = "8080"
 	}
-	r.Run(":" + port)
+	if err := r.Run(net.JoinHostPort(os.Getenv("LISTEN_HOST"), port)); err != nil {
+		log.Fatal("HTTP server stopped")
+	}
 }
