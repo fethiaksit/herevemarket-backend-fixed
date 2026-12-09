@@ -19,6 +19,9 @@ import (
 
 func main() {
 	config.Load()
+	if flag := os.Getenv("CENTRAL_CHECKOUT_PAUSED"); flag != "" && flag != "true" && flag != "false" {
+		log.Fatal("CENTRAL_CHECKOUT_PAUSED must be true or false")
+	}
 	if base := os.Getenv("ADMIN_BASE_PATH"); base != "" && base != "/staging" {
 		log.Fatal("ADMIN_BASE_PATH must be empty or /staging")
 	}
@@ -64,6 +67,7 @@ func main() {
 	_ = r.SetTrustedProxies([]string{"127.0.0.1", "::1"})
 	authLimit := middleware.RateLimit(10, time.Minute)
 	orderLimit := middleware.RateLimit(30, time.Minute)
+	checkoutGate := middleware.CheckoutGate(os.Getenv("CENTRAL_CHECKOUT_PAUSED") == "true")
 	catalogLimit := middleware.RateLimit(300, time.Minute)
 	r.Use(func(c *gin.Context) {
 		origin := c.GetHeader("Origin")
@@ -121,15 +125,15 @@ func main() {
 		r.GET("/products/campaigns", catalogLimit, catalog.Campaigns)
 		r.GET("/products/:id", catalogLimit, catalog.Get)
 		r.GET("/categories", catalogLimit, catalog.Categories)
-		r.POST("/orders", orderLimit, centralOrders.Create(config.AppEnv.JWTSecret))
-		r.POST("/public/orders", orderLimit, centralOrders.Create(config.AppEnv.JWTSecret))
+		r.POST("/orders", orderLimit, checkoutGate, centralOrders.Create(config.AppEnv.JWTSecret))
+		r.POST("/public/orders", orderLimit, checkoutGate, centralOrders.Create(config.AppEnv.JWTSecret))
 	} else {
 		r.GET("/products", handlers.GetProducts(db))
 		r.GET("/categories", handlers.GetCategories(db))
 		r.GET("/products/campaign", handlers.GetCampaignProducts(db))
 		r.GET("/products/campaigns", handlers.GetCampaignProducts(db))
 		r.GET("/products/:id", handlers.GetPublicProduct(db))
-		r.POST("/orders", orderLimit, handlers.CreateOrder(db, config.AppEnv.JWTSecret))
+		r.POST("/orders", orderLimit, checkoutGate, handlers.CreateOrder(db, config.AppEnv.JWTSecret))
 	}
 
 	user := r.Group("/user")
