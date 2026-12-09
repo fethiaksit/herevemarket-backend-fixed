@@ -68,13 +68,14 @@ func main() {
 	authLimit := middleware.RateLimit(10, time.Minute)
 	orderLimit := middleware.RateLimit(30, time.Minute)
 	checkoutGate := middleware.CheckoutGate(os.Getenv("CENTRAL_CHECKOUT_PAUSED") == "true")
+	mobileVersionGate := middleware.MobileVersionGate(os.Getenv("MIN_MOBILE_VERSION"))
 	catalogLimit := middleware.RateLimit(300, time.Minute)
 	r.Use(func(c *gin.Context) {
 		origin := c.GetHeader("Origin")
 		if origin == "https://api.herevemarket.com" || origin == "https://siparisler.herevemarket.com" || origin == "https://herevemarket.com" || origin == "https://www.herevemarket.com" {
 			c.Header("Access-Control-Allow-Origin", origin)
 			c.Header("Access-Control-Allow-Credentials", "true")
-			c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Accept, Authorization, Idempotency-Key, X-Order-Source")
+			c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Accept, Authorization, Idempotency-Key, X-Order-Source, X-Client-Platform, X-App-Version")
 			c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		}
 
@@ -89,6 +90,13 @@ func main() {
 	r.Static("/public", handlers.PublicDirectory())
 
 	r.GET("/", handlers.Home())
+	r.GET("/client-policy", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{
+			"minMobileVersion":  os.Getenv("MIN_MOBILE_VERSION"),
+			"centralErpEnabled": centralClient != nil,
+			"checkoutPaused":    os.Getenv("CENTRAL_CHECKOUT_PAUSED") == "true",
+		})
+	})
 	r.GET("/admin/login", handlers.AdminLoginPage)
 	r.GET("/admin/categories", handlers.AdminCategoriesPage)
 	r.GET("/admin/products", handlers.AdminProductsPage)
@@ -125,8 +133,8 @@ func main() {
 		r.GET("/products/campaigns", catalogLimit, catalog.Campaigns)
 		r.GET("/products/:id", catalogLimit, catalog.Get)
 		r.GET("/categories", catalogLimit, catalog.Categories)
-		r.POST("/orders", orderLimit, checkoutGate, centralOrders.Create(config.AppEnv.JWTSecret))
-		r.POST("/public/orders", orderLimit, checkoutGate, centralOrders.Create(config.AppEnv.JWTSecret))
+		r.POST("/orders", orderLimit, checkoutGate, mobileVersionGate, centralOrders.Create(config.AppEnv.JWTSecret))
+		r.POST("/public/orders", orderLimit, checkoutGate, mobileVersionGate, centralOrders.Create(config.AppEnv.JWTSecret))
 	} else {
 		r.GET("/products", handlers.GetProducts(db))
 		r.GET("/categories", handlers.GetCategories(db))
