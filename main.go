@@ -75,7 +75,7 @@ func main() {
 		if origin == "https://api.herevemarket.com" || origin == "https://siparisler.herevemarket.com" || origin == "https://herevemarket.com" || origin == "https://www.herevemarket.com" {
 			c.Header("Access-Control-Allow-Origin", origin)
 			c.Header("Access-Control-Allow-Credentials", "true")
-			c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Accept, Authorization, Idempotency-Key, X-Order-Source, X-Client-Platform, X-App-Version")
+			c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Accept, Authorization, Idempotency-Key, X-Order-Source, X-Client-Platform, X-App-Version, X-Client-Capabilities")
 			c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		}
 

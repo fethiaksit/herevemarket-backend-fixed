@@ -25,7 +25,9 @@ func MobileVersionGate(minVersion string) gin.HandlerFunc {
 			return
 		}
 		clientVersion := strings.TrimSpace(c.GetHeader("X-App-Version"))
-		if clientVersion == "" || compareSemver(clientVersion, minVersion) < 0 {
+		caps := strings.ToLower(strings.TrimSpace(c.GetHeader("X-Client-Capabilities")))
+		hasIdempotencyCap := strings.Contains(caps, "idempotency-v1")
+		if clientVersion == "" || compareSemver(clientVersion, minVersion) < 0 || !hasIdempotencyCap {
 			c.AbortWithStatusJSON(http.StatusUpgradeRequired, gin.H{
 				"success":    false,
 				"code":       "CLIENT_UPDATE_REQUIRED",
