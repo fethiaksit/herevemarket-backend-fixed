@@ -1,20 +1,21 @@
 <!doctype html>
 <html lang="tr">
 <head>
+  <meta name="admin-base-path" content="{{.BasePath}}">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Hereve Market Admin - Siparişler</title>
-  <link rel="stylesheet" href="/public/admin/admin.css">
-  <link rel="stylesheet" href="/public/admin/orders.css">
+  <link rel="stylesheet" href="{{.BasePath}}/public/admin/admin.css">
+  <link rel="stylesheet" href="{{.BasePath}}/public/admin/orders.css">
 </head>
 <body>
 <header>
   <div class="header-content">
     <h1>Hereve Market – Admin Panel</h1>
     <nav>
-      <a href="/admin/categories">Kategoriler</a>
-      <a href="/admin/products">Ürünler</a>
-      <a class="active" href="/admin/orders">Siparişler</a>
+      <a href="{{.BasePath}}/admin/categories">Kategoriler</a>
+      <a href="{{.BasePath}}/admin/products">Ürünler</a>
+      <a class="active" href="{{.BasePath}}/admin/orders">Siparişler</a>
       <button type="button" id="logoutButton">Çıkış</button>
     </nav>
   </div>
@@ -32,6 +33,10 @@
               <option value="">Tümü</option>
               <option value="pending">Beklemede</option>
               <option value="approved">Onaylandı</option>
+              <option value="confirmed">Merkezi: Onaylandı</option>
+              <option value="preparing">Hazırlanıyor</option>
+              <option value="ready">Hazır</option>
+              <option value="out_for_delivery">Dağıtımda</option>
               <option value="cancelled">İptal Edildi</option>
               <option value="delivered">Teslim Edildi</option>
             </select>
@@ -112,7 +117,7 @@
     </dialog>
   </section>
 </main>
-<script src="/public/admin/admin.js"></script>
-<script src="/public/admin/orders.js"></script>
+<script src="{{.BasePath}}/public/admin/admin.js"></script>
+<script src="{{.BasePath}}/public/admin/orders.js"></script>
 </body>
 </html>

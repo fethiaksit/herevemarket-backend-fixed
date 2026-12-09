@@ -74,7 +74,6 @@ func Register(db *mongo.Database, jwtSecret string, accessTTL time.Duration) gin
 			return
 		}
 		log.Printf("[AUTH] [DEBUG] register content-type: %s", c.GetHeader("Content-Type"))
-		log.Printf("[AUTH] [DEBUG] register raw body: %s", string(body))
 
 		if len(bytes.TrimSpace(body)) == 0 {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "request body is required"})

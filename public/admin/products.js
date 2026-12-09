@@ -180,10 +180,10 @@ function bindSaleToggle(formEl) {
 
 // ---------- Categories ----------
 async function fetchCategoriesPublic() {
-  const url = isDev ? "/categories" : "https://api.herevemarket.com/categories";
+  const url = "/categories";
 
   try {
-    const res = await fetch(url, { cache: "no-store" });
+    const res = await fetch(adminPath(url), { cache: "no-store" });
     const payload = await safeJson(res);
 
     if (!res.ok) {
@@ -392,7 +392,7 @@ async function loadProducts(page = 1) {
 
   let res;
   try {
-    res = await fetch(url, { headers: authHeaders() });
+    res = await fetch(adminPath(url), { headers: authHeaders() });
   } catch (error) {
     console.error("Ürünler isteği ağ hatası:", error);
     setStatus("Hata: ürünler getirilemedi");
@@ -506,7 +506,7 @@ function mapProductToEditForm(form, product) {
   if (preview) {
     const imagePath = String(product?.imagePath || "").trim();
     if (imagePath) {
-      preview.src = "/public/" + imagePath.replace(/^\/+/, "");
+      preview.src = adminPath("/public/" + imagePath.replace(/^\/+/, ""));
       preview.style.display = "block";
     } else {
       preview.removeAttribute("src");
@@ -516,7 +516,7 @@ function mapProductToEditForm(form, product) {
 }
 
 async function fetchProductForEdit(productId) {
-  const res = await fetch("/admin/api/products/" + productId, {
+  const res = await fetch(adminPath("/admin/api/products/" + productId), {
     headers: authHeaders()
   });
 
@@ -598,7 +598,7 @@ async function handleDeleteProduct(product) {
 
   let res;
   try {
-    res = await fetch("/admin/api/products/" + id, {
+    res = await fetch(adminPath("/admin/api/products/" + id), {
       method: "DELETE",
       headers: authHeaders()
     });
@@ -692,7 +692,7 @@ el("addProduct")?.addEventListener("submit", async function (event) {
     fd.set("salePrice", "0");
   }
 
-  const res = await fetch("/admin/api/products", {
+  const res = await fetch(adminPath("/admin/api/products"), {
     method: "POST",
     headers: authHeadersMultipart(),
     body: fd
@@ -773,7 +773,7 @@ el("editProduct")?.addEventListener("submit", async function (event) {
     fd.append("image", imageInput.files[0]);
   }
 
-  const res = await fetch("/admin/api/products/" + id, {
+  const res = await fetch(adminPath("/admin/api/products/" + id), {
     method: "PUT",
     headers: authHeadersMultipart(),
     body: fd

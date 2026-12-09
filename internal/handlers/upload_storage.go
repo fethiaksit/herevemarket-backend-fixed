@@ -8,7 +8,12 @@ import (
 	"strings"
 )
 
-const publicRootDir = "/app/public"
+func PublicDirectory() string {
+	if configured := os.Getenv("PUBLIC_DIR"); configured != "" {
+		return configured
+	}
+	return "/app/public"
+}
 
 func safeDeleteUpload(relPath string) error {
 	trimmed := strings.TrimSpace(relPath)
@@ -23,7 +28,7 @@ func safeDeleteUpload(relPath string) error {
 		return fmt.Errorf("refusing to delete non-upload path: %s", relPath)
 	}
 
-	cleanBase := filepath.Clean(publicRootDir)
+	cleanBase := filepath.Clean(PublicDirectory())
 	targetPath := filepath.Join(cleanBase, filepath.FromSlash(cleanRel))
 	cleanTarget := filepath.Clean(targetPath)
 	if cleanTarget != cleanBase && !strings.HasPrefix(cleanTarget, cleanBase+string(os.PathSeparator)) {

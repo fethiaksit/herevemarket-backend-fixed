@@ -1,15 +1,20 @@
 requireAuth();
 
-const ORDERS_API_URL = "/admin/api/orders";
+const ORDERS_API_URL = adminPath("/admin/api/orders");
 const AUTO_REFRESH_MS = 12000;
 const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
 const STATUS_VALUES = ["pending", "approved", "cancelled", "delivered"];
+const CENTRAL_STATUS_VALUES = ["pending", "confirmed", "preparing", "ready", "out_for_delivery", "delivered", "cancelled"];
 
 const STATUS_LABELS = {
   pending: "Beklemede",
   approved: "Onaylandı",
   cancelled: "İptal Edildi",
   delivered: "Teslim Edildi",
+  confirmed: "Onaylandı",
+  preparing: "Hazırlanıyor",
+  ready: "Hazır",
+  out_for_delivery: "Dağıtımda",
 };
 
 const PAYMENT_LABELS = {
@@ -35,6 +40,10 @@ function debounce(fn, wait) {
     window.clearTimeout(timer);
     timer = window.setTimeout(() => fn(...args), wait);
   };
+}
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 }
 
 function getStatusLabel(status) {
@@ -96,7 +105,8 @@ function renderEmpty(message) {
   if (cardList) cardList.innerHTML = `<p class="muted">${message}</p>`;
 }
 
-function orderActions(orderId, currentStatus) {
+function orderActions(orderId, currentStatus, order = {}) {
+  if (order.erpOrderId && order.erpStatus) currentStatus = order.erpStatus;
   const wrap = document.createElement("div");
   wrap.className = "hm-action-group";
 
@@ -108,7 +118,7 @@ function orderActions(orderId, currentStatus) {
 
   const statusSelect = document.createElement("select");
   statusSelect.className = "table-input";
-  STATUS_VALUES.forEach((status) => {
+  (order.erpOrderId ? CENTRAL_STATUS_VALUES : STATUS_VALUES).forEach((status) => {
     const option = document.createElement("option");
     option.value = status;
     option.textContent = getStatusLabel(status);
@@ -128,8 +138,37 @@ function orderActions(orderId, currentStatus) {
   deleteButton.textContent = "Sil";
   deleteButton.addEventListener("click", () => deleteOrder(orderId));
 
-  wrap.append(detailButton, statusSelect, saveStatusButton, deleteButton);
+  wrap.append(detailButton, statusSelect, saveStatusButton);
+  if (!order.erpOrderId) wrap.append(deleteButton);
+  if (order.erpOrderId && currentStatus === "delivered" && order.paymentStatus === "unpaid") {
+    const collectButton = document.createElement("button");
+    collectButton.type = "button";
+    collectButton.className = "small";
+    collectButton.textContent = "Tahsilatı kaydet";
+    collectButton.addEventListener("click", () => collectOrder(orderId, collectButton));
+    wrap.append(collectButton);
+  }
+  if (order.erpOrderId) {
+    const payment = document.createElement("span");
+    payment.textContent = `${order.source || "Online"} · ${order.paymentStatus === "paid" ? "Tahsil edildi" : "Tahsil edilmedi"}`;
+    wrap.append(payment);
+  }
   return wrap;
+}
+
+async function collectOrder(orderId, button) {
+  if (!window.confirm("Ödeme fiilen alındı mı? Bu işlem ERP satış ve tahsilat kaydı oluşturur.")) return;
+  button.disabled = true;
+  state.statusSaving = true;
+  try {
+    const response = await fetch(`${ORDERS_API_URL}/${orderId}/collect`, {method:"POST",headers:authHeaders()});
+    if (handleUnauthorized(response)) return;
+    if (!response.ok) throw new Error("collection failed");
+    setText("ordersStatus", "Tahsilat kaydedildi.");
+    await fetchOrders(true);
+  } catch (_) {
+    setText("ordersStatus", "Tahsilat sonucu doğrulanamadı. Listeyi yenileyin; tekrar deneme aynı tahsilatı çoğaltmaz.");
+  } finally { button.disabled = false; state.statusSaving = false; }
 }
 
 function renderTable(orders) {
@@ -168,7 +207,7 @@ function renderTable(orders) {
     row.appendChild(qtyCell);
 
     const actionCell = document.createElement("td");
-    actionCell.appendChild(orderActions(orderId, order.status));
+    actionCell.appendChild(orderActions(orderId, order.status, order));
     row.appendChild(actionCell);
 
     tbody.appendChild(row);
@@ -187,18 +226,18 @@ function renderCards(orders) {
     card.dataset.orderId = orderId || "";
 
     const header = document.createElement("h4");
-    header.innerHTML = `<span>${order.orderCode || "-"}</span><span class="${statusClass(order.status)}">${getStatusLabel(order.status)}</span>`;
+    header.innerHTML = `<span>${escapeHtml(order.orderCode || "-")}</span><span class="${statusClass(order.status)}">${getStatusLabel(order.status)}</span>`;
 
     const details = document.createElement("div");
     details.innerHTML = `
       <p><strong>Tarih:</strong> ${formatDateTime(order.createdAt)}</p>
-      <p><strong>Telefon:</strong> ${order.userPhone || "-"}</p>
+      <p><strong>Telefon:</strong> ${escapeHtml(order.userPhone || "-")}</p>
       <p><strong>Toplam:</strong> ${formatCurrency(order.totalPrice)}</p>
       <p><strong>Ödeme:</strong> ${getPaymentLabel(order.paymentMethod)}</p>
       <p><strong>Ürün Adedi:</strong> ${itemQuantityTotal(order.items)}</p>
     `;
 
-    card.append(header, details, orderActions(orderId, order.status));
+    card.append(header, details, orderActions(orderId, order.status, order));
     cardList.appendChild(card);
   });
 }
@@ -222,13 +261,13 @@ function openDetail(order) {
   const address = order.address && typeof order.address === "object" ? order.address : null;
   const itemRows = items.map((item) => {
     const subtotal = (Number(item.price) || 0) * (Number(item.quantity) || 0);
-    return `<li>${item.name || "-"} x${item.quantity || 0} – ${formatCurrency(subtotal)}</li>`;
+    return `<li>${escapeHtml(item.name || "-")} x${escapeHtml(item.quantity || 0)} – ${formatCurrency(subtotal)}</li>`;
   }).join("");
 
   content.innerHTML = `
-    <p><strong>Sipariş Kodu:</strong> ${order.orderCode || "-"}</p>
+    <p><strong>Sipariş Kodu:</strong> ${escapeHtml(order.orderCode || "-")}</p>
     <p><strong>Tarih:</strong> ${formatDateTime(order.createdAt)}</p>
-    <p><strong>Telefon:</strong> ${order.userPhone || "-"}</p>
+    <p><strong>Telefon:</strong> ${escapeHtml(order.userPhone || "-")}</p>
     ${renderAddressDetail(address)}
     <p><strong>Ödeme:</strong> ${getPaymentLabel(order.paymentMethod)}</p>
     <p><strong>Durum:</strong> ${getStatusLabel(order.status)}</p>
@@ -246,9 +285,9 @@ function renderAddressDetail(address) {
     return '<p><strong>Adres:</strong> —</p>';
   }
 
-  const title = address.title || "-";
-  const fullText = address.fullText || "-";
-  const note = address.note || "-";
+  const title = escapeHtml(address.title || "-");
+  const fullText = escapeHtml(address.fullText || "-");
+  const note = escapeHtml(address.note || "-");
 
   return `
     <div class="hm-order-address">

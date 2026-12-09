@@ -1,4 +1,9 @@
-const TOKEN_KEY = "admin_token";
+const ADMIN_BASE_PATH = document.querySelector?.('meta[name="admin-base-path"]')?.content === "/staging" ? "/staging" : "";
+const TOKEN_KEY = ADMIN_BASE_PATH ? "admin_token_staging" : "admin_token";
+
+function adminPath(path) {
+  return ADMIN_BASE_PATH && path.startsWith("/") && !path.startsWith(ADMIN_BASE_PATH + "/") ? ADMIN_BASE_PATH + path : path;
+}
 
 /* ---------------- TOKEN ---------------- */
 
@@ -17,11 +22,11 @@ function clearToken() {
 /* ---------------- REDIRECT ---------------- */
 
 function redirectToLogin() {
-  window.location.replace("/admin/login");
+  window.location.replace(adminPath("/admin/login"));
 }
 
 function redirectToCategories() {
-  window.location.replace("/admin/categories");
+  window.location.replace(adminPath("/admin/categories"));
 }
 
 /* ---------------- AUTH GUARDS ---------------- */
@@ -31,7 +36,7 @@ function redirectIfAuthenticated() {
   const token = getToken();
   if (!token) return;
 
-  if (window.location.pathname === "/admin/login") {
+  if (window.location.pathname === adminPath("/admin/login")) {
     redirectToCategories();
   }
 }

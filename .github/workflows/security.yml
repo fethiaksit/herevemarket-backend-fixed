@@ -1,0 +1,37 @@
+name: Backend security checks
+on:
+  pull_request:
+  push:
+    branches: [main, feat/centralized-erp-integration]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go test ./...
+      - run: go vet ./...
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test scripts/*.test.mjs
+      - run: python3 -m unittest discover -s scripts -p 'test_*.py'
+      - name: Start isolated transaction test database
+        run: |
+          docker run -d --name security-mongo -p 127.0.0.1:27029:27017 mongo:7.0 --replSet rsERP --bind_ip_all
+          for i in $(seq 1 30); do
+            if docker exec security-mongo mongosh --quiet --eval 'db.adminCommand({ping:1})' >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec security-mongo mongosh --quiet --eval 'rs.initiate({_id:"rsERP",members:[{_id:0,host:"localhost:27017"}]})'
+          for i in $(seq 1 30); do
+            if docker exec security-mongo mongosh --quiet --eval 'if (!db.hello().isWritablePrimary) quit(1)' >/dev/null 2>&1; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - run: go test -race ./...
+        env:
+          MONGO_SECURITY_TEST_URI: mongodb://127.0.0.1:27029/?directConnection=true&replicaSet=rsERP
